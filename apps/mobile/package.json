@@ -17,14 +17,14 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^8.6.2",
     "@family-hub/ui": "*",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "playwright": "^1.65.1",
-    "vite": "^8.4.0"
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "^1.65.2",
+    "vite": "^8.4.1"
   }
 }
