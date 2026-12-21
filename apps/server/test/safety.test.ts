@@ -73,7 +73,9 @@ describe('home safe and arrived', () => {
     ])
     expect(seen.body.checkins[1]).toMatchObject({ where: 'gymnastics', location: { latitude: -33.9249, longitude: 18.4241, accuracy: 15 } })
     const raw = JSON.stringify(server.services.db.prepare('SELECT * FROM safety_checkins').all())
-    for (const w of ['gymnastics', '33.92', '18.42', 'home']) expect(raw).not.toContain(w)
+    for (const w of ['gymnastics', '33.92', '18.42']) expect(raw).not.toContain(w)
+    // A short word on its own: sealed text (letters, digits, - and _) can only contain it inside a longer run.
+    expect(raw).not.toMatch(/(?<![\w-])home(?![\w-])/)
 
     // Someone who turned these off is not told.
     await kid.call('PUT', '/api/notifications/settings', { safety: false })

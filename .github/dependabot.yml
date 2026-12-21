@@ -27,6 +27,11 @@ updates:
       # and CI run on. Move it together with Node itself.
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
+      # A Capacitor major needs the native Android project migrated (#93): a
+      # 9.0 bump merged without it broke every Android build (#83). Upgrade
+      # on purpose, then lift this.
+      - dependency-name: '@capacitor/*'
+        update-types: [version-update:semver-major]
 
   # The pinned GitHub Actions (by commit, with the version in a comment).
   - package-ecosystem: github-actions

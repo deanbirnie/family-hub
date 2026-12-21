@@ -116,7 +116,7 @@ describe('the budget API', () => {
     expect(dec.body.snowball.debtFree).toBe('2027-04')
 
     const raw = JSON.stringify([server.services.db.prepare('SELECT * FROM budget').all(), server.services.db.prepare('SELECT * FROM transactions').all()])
-    for (const w of ['Woolworths', 'camp', 'Store card', 'Salary', '2000000']) expect(raw).not.toContain(w)
+    for (const w of ['Woolworths', 'School camp', 'Store card', 'Salary', '2000000']) expect(raw).not.toContain(w)
 
     const summary = await client.get<{ months: { month: string; byCategory: Record<string, { planned: number; spent: number }> }[] }>('/api/budget/summary?month=2026-12')
     expect(summary.body.months).toHaveLength(12)

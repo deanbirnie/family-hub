@@ -43,7 +43,7 @@ describe('in case of emergency: trusted parties and letters', () => {
     const second = await client.post<{ secret: string }>(`/api/emergency/parties/${id}/letter`, {})
     expect(second.body.secret).not.toBe(first.body.secret)
     const stored = JSON.stringify(server.services.db.prepare('SELECT * FROM trusted_parties').all())
-    for (const w of ['Mary', 'example.org', 'Sister', '082', 'Pastor', first.body.secret, second.body.secret]) expect(stored).not.toContain(w)
+    for (const w of ['Aunt Mary', 'example.org', 'Sister', '082 555 0100', 'Pastor John', first.body.secret, second.body.secret]) expect(stored).not.toContain(w)
     expect((await client.get<{ parties: Party[] }>('/api/emergency')).body.parties[0]!.letterAt).toBe(first.body.letterAt)
 
     // Editing checks the version; deleting works.
