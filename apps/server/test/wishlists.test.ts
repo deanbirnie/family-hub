@@ -77,7 +77,9 @@ describe('the Wishlists API', () => {
     expect((await parent.call('PUT', `/api/wishlists/items/${lego.body.item.id}`, { baseVersion: 1, item: { what: 'Lego Technic', done: true } })).status).toBe(200)
 
     const raw = JSON.stringify([...server.services.db.prepare('SELECT * FROM wishlist').all(), ...server.services.db.prepare('SELECT * FROM wishlist_claims').all()])
-    for (const w of ['Lego', 'example.com', 'Balance', 'Kid', '9 (kids)']) expect(raw).not.toContain(w)
+    for (const w of ['Lego Technic', 'example.com', 'Balance bike', '9 (kids)']) expect(raw).not.toContain(w)
+    // A short word on its own: sealed text (letters, digits, - and _) can only contain it inside a longer run.
+    expect(raw).not.toMatch(/(?<![\w-])Kid(?![\w-])/)
 
     expect((await parent.del(`/api/wishlists/items/${bike.body.item.id}`)).status).toBe(204)
     expect(server.services.db.prepare('SELECT COUNT(*) AS n FROM wishlist_claims').get()).toEqual({ n: 0 })

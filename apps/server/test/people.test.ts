@@ -72,7 +72,8 @@ describe('people and dates', () => {
     expect(await bad(Array.from({ length: 11 }, () => ({ kind: 'birthday', date: '--01-01' })))).toBe(400)
     // Sealed with the server key: no names or dates in the database.
     const raw = JSON.stringify(server.services.db.prepare('SELECT * FROM contacts').all())
-    expect(raw).not.toContain('1946')
+    // The whole date (dashes and digits together), not 4 digits a random ciphertext can contain by chance.
+    expect(raw).not.toContain('1946-11-27')
     expect(raw).not.toContain('shellfish')
   })
 

@@ -35,7 +35,10 @@ describe('Family Contacts', () => {
     const row = server.services.db.prepare('SELECT sealed FROM contacts WHERE id = ?').get(a.body.contact.id) as { sealed: string }
     expect(row.sealed.startsWith('s1.')).toBe(true)
     expect(row.sealed).not.toContain('Gran')
-    expect(JSON.stringify(server.services.db.prepare('SELECT * FROM contacts').all())).not.toContain('555')
+    // The whole number (spaces cannot occur in sealed text), not a few digits a random ciphertext can contain by chance.
+    const all = JSON.stringify(server.services.db.prepare('SELECT * FROM contacts').all())
+    expect(all).not.toContain('82 555 0101')
+    expect(all).not.toContain('Ballito')
   })
 
   it('checks what it is given', async () => {

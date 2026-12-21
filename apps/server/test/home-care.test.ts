@@ -58,7 +58,9 @@ describe('the Home & car API', () => {
     await client.post('/api/home-care/items', { item: { name: 'Fridge', make: 'Defy', warrantyEnd: '2026-12-15' } })
 
     const raw = JSON.stringify(server.services.db.prepare('SELECT * FROM home_care').all())
-    for (const w of ['Polo', 'Garage', 'gutters', 'Defy']) expect(raw).not.toContain(w)
+    for (const w of ['The Polo', 'Garage', 'gutters']) expect(raw).not.toContain(w)
+    // A short word on its own: sealed text (letters, digits, - and _) can only contain it inside a longer run.
+    expect(raw).not.toMatch(/(?<![\w-])Defy(?![\w-])/)
 
     const state = await client.get<{ vehicles: { status: { nextService: string } }[]; tasks: { status: { nextDue: string } }[] }>('/api/home-care')
     expect(state.body.vehicles[0]!.status.nextService).toBe('2026-11-25')

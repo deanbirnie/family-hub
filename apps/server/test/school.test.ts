@@ -37,7 +37,7 @@ describe('the School API', () => {
     await client.post('/api/school/reminders', { profileId: sam, item: { what: 'Nativity costume', date: '2026-12-01', leads: [7, 1] } })
 
     const raw = JSON.stringify(server.services.db.prepare('SELECT * FROM school').all())
-    for (const w of ['Acorns', 'Swimming', 'Aqua', 'Pyjama', 'costume', '082']) expect(raw).not.toContain(w)
+    for (const w of ['Acorns', 'Swimming', 'Aqua Kids', 'Pyjama', 'costume', '082 555 0123']) expect(raw).not.toContain(w)
 
     const all = await client.get<{ items: { kind: string; profileId: string | null }[] }>('/api/school')
     expect(all.body.items.map((i) => i.kind).sort()).toEqual(['activity', 'reminder', 'reminder', 'year'])
@@ -91,7 +91,7 @@ describe('the School API', () => {
     const stationery = await client.post<{ item: { items: { day: string | null }[] } }>('/api/school/lists', { profileId: sam, item: { type: 'stationery', name: 'Stationery', year: 2027, items: [{ text: 'Crayons', qty: '1 box', day: 'MO' }] } })
     expect(stationery.body.item.items[0]!.day).toBeNull()
     const raw = JSON.stringify(server.services.db.prepare('SELECT * FROM school').all())
-    for (const w of ['Zoo', 'Swimming', 'Crayons']) expect(raw).not.toContain(w)
+    for (const w of ['Zoo outing', 'Swimming', 'Crayons']) expect(raw).not.toContain(w)
   })
 
   it('keeps the timetable in order, and reminds homework and tests until done', async () => {
