@@ -1002,6 +1002,44 @@ shopping lists on the phone; replies or reactions on posts; anything missing
 - [ ] **Memories:** explore showing an "on this day" view from Immich on the
       home page. Immich remains the family photo library.
 
+## Report button (issue #96)
+
+Report a problem or a wish from any page; the owner reviews it on the web
+and turns it into a GitHub issue. The full plan and acceptance tests are in
+[issue #96](https://github.com/deanbirnie/family-hub/issues/96); the stored
+data is in [DATA-PROTECTION.md](DATA-PROTECTION.md).
+
+### Design (agreed 22 December 2026)
+
+- **Everyone with an account can report; only the owner receives.**
+  `FAMILY_HUB_REPORTS_TO` holds the owner's username. It is server
+  configuration, not an in-app setting, so the other parent cannot change
+  it. Unset, or matching no active account, the whole feature is off.
+- **Made to be removed.** The owner will strip this out if the hub is ever
+  released to others, so it lives in its own files, nothing else depends on
+  it, and its connection points are listed here once built.
+- **A floating button, plus one in every dialog** (an open dialog blocks
+  everything behind it). Never over an SOS, the emergency card, or before
+  sign-in and unlocking.
+- **Details without family data.** Addresses are reduced to patterns, and
+  error messages dropped unless known to be safe. The form shows exactly
+  what is sent. No screenshots: they could copy end-to-end encrypted values
+  into storage the server can read.
+- **The owner approves every issue.** The hub drafts it from the report and
+  a shorter, public set of details, flags likely private details, shows
+  exactly what will be public, and only then sends it.
+- **GitHub is optional.** With an access token the server creates the
+  issue; without one the hub opens GitHub's new-issue page filled in. The
+  server contacts GitHub only when the owner presses the button.
+
+### Build order
+
+- [ ] A. Reporting: the button, the form, the details, a page for crashes,
+      and the owner's list.
+- [ ] B. Reviewing: drafts, the private-details check, the filled-in GitHub
+      page, clean-up and the owner's notification.
+- [ ] C. Sending directly to GitHub with an access token.
+
 ## Cross-cutting work (slot in where it fits)
 
 - [ ] **Passkeys (WebAuthn)** as a second factor alongside TOTP, and for a
