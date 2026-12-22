@@ -5,6 +5,7 @@ import { RecoveryCodesList } from '../auth/screens.tsx'
 import { describeAgent, EVENT_NAMES, formatDateTime, timeAgo } from '../format.ts'
 import { href, navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
+import { openReport } from '../report/store.ts'
 import { VaultCard } from '../vault/VaultCard.tsx'
 import { NotificationsCard } from '../notify/NotificationsCard.tsx'
 import { Badge, Banner, Button, Card, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
@@ -17,7 +18,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon; what: string; pa
   { id: 'security', label: 'Security', icon: ShieldCheck, what: 'Password, two-factor sign-in, your phones and the family vault' },
   { id: 'notifications', label: 'Notifications', icon: Bell, what: 'What reminds you, and on which devices' },
   { id: 'family', label: 'Family', icon: Users, what: 'The family’s name, and in case of emergency', parentsOnly: true },
-  { id: 'app', label: 'App', icon: Info, what: 'Version and updates' },
+  { id: 'app', label: 'App', icon: Info, what: 'Version, updates and reporting a problem' },
 ]
 
 /**
@@ -52,6 +53,7 @@ export function SettingsPage({ ctx, section }: { ctx: HubContext; section: strin
                 <span className="muted small">{s.what}</span>
               </span>
               {s.id === 'security' && keyPending && <Badge tone="warning">Save the server key</Badge>}
+              {s.id === 'app' && ctx.reports.waiting > 0 && ctx.platform.kind === 'web' && <Badge tone="accent">{ctx.reports.waiting} new</Badge>}
               {s.id === 'app' && ctx.platform.updates && <UpdateBadge ctx={ctx} />}
               <ChevronRight className="settings-chevron" size={18} aria-hidden />
             </a>
@@ -86,6 +88,7 @@ export function SettingsPage({ ctx, section }: { ctx: HubContext; section: strin
           {shown === 'app' && (
             <>
               {ctx.platform.updates && <UpdatesCard ctx={ctx} />}
+              {ctx.reports.on && <ReportsCard ctx={ctx} />}
               <AboutCard ctx={ctx} />
             </>
           )}
@@ -528,6 +531,25 @@ function SignOutCard({ ctx }: { ctx: HubContext }) {
         )}
       </div>
       {forget.error && <Banner kind="error">{forget.error}</Banner>}
+    </Card>
+  )
+}
+
+/** Reports (issue #96): the form for everyone, the list for the person who receives them. */
+function ReportsCard({ ctx }: { ctx: HubContext }) {
+  const { owner, waiting } = ctx.reports
+  const web = ctx.platform.kind === 'web'
+  return (
+    <Card title="Reports" actions={owner && waiting > 0 ? <Badge tone="accent">{waiting} new</Badge> : undefined}>
+      <p className="muted small">
+        Is something broken, or should something change? {owner ? `Reports come to you. ${web ? '' : 'Open the hub in a browser to read them.'}` : 'Your report goes to the person who looks after the hub.'}
+      </p>
+      <div className="row">
+        {owner && web && <Button onClick={() => navigate('/reports')}>See reports</Button>}
+        <Button variant="secondary" onClick={openReport}>
+          Report a problem
+        </Button>
+      </div>
     </Card>
   )
 }

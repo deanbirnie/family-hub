@@ -1316,6 +1316,101 @@ progress {
   color: var(--primary);
 }
 
+/* ---- the Report button (issue #96) ---- */
+
+.dialog-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.report-button {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  /* Under the phone's bars, the emergency card and an SOS. */
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.report-button:hover {
+  background: var(--surface-2);
+}
+
+/* Room at the end of every page, so the button never hides its last line. */
+.with-report .content {
+  padding-bottom: 88px;
+}
+
+.report-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.report-line {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.report-text,
+.report-details dd {
+  overflow-wrap: anywhere;
+}
+
+.report-text {
+  white-space: pre-wrap;
+}
+
+.report-body,
+.report-preview pre {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.report-preview {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.report-preview h3,
+.report-preview pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-private {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+}
+
+.report-number {
+  align-items: flex-end;
+}
+
 /* ---- the "⋯" menu ---- */
 
 .menu {
@@ -1482,6 +1577,16 @@ progress {
 
   .content {
     padding: 18px 16px calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .with-report .content {
+    padding-bottom: calc(144px + env(safe-area-inset-bottom));
+  }
+
+  .report-button {
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    padding: 0;
   }
 
   .hero h1 {

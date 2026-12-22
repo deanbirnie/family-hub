@@ -11,6 +11,7 @@
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -95,11 +96,29 @@ const smtp = createServer((socket) => {
 })
 await new Promise((r) => smtp.listen(0, '127.0.0.1', r))
 
+// A tiny GitHub on this machine, for turning reports into issues (issue #96). It
+// creates the first issue but loses the answer, as a dropped connection would.
+const issues = []
+const github = createHttpServer((req, res) => {
+  let body = ''
+  req.on('data', (c) => (body += c))
+  req.on('end', () => {
+    const answer = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+    if (req.headers.authorization !== 'Bearer e2etoken1234') return answer(401, {})
+    if (req.method === 'GET') return answer(200, issues)
+    const issue = JSON.parse(body)
+    issues.push({ ...issue, number: issues.length + 1, labels: issue.labels.map((name) => ({ name })) })
+    if (issues.length === 1) return req.socket.destroy()
+    answer(201, issues.at(-1))
+  })
+})
+await new Promise((r) => github.listen(0, '127.0.0.1', r))
+
 const data = mkdtempSync(join(tmpdir(), 'family-hub-e2e-'))
 const port = await freePort()
 const server = spawn(process.execPath, ['apps/server/src/main.ts'], {
   cwd: repo,
-  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FAMILY_HUB_DATA: data, FAMILY_HUB_KEY_FILE: join(data + '-key', 'server.key'), FAMILY_HUB_WEB_DIR: 'apps/web/dist', FAMILY_HUB_VERSION: 'e2e', FAMILY_HUB_SMTP_HOST: '127.0.0.1', FAMILY_HUB_SMTP_PORT: String(smtp.address().port), FAMILY_HUB_SMTP_SECURITY: 'none', FAMILY_HUB_SMTP_FROM: 'hub@example.com' },
+  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FAMILY_HUB_DATA: data, FAMILY_HUB_KEY_FILE: join(data + '-key', 'server.key'), FAMILY_HUB_WEB_DIR: 'apps/web/dist', FAMILY_HUB_VERSION: 'e2e', FAMILY_HUB_SMTP_HOST: '127.0.0.1', FAMILY_HUB_SMTP_PORT: String(smtp.address().port), FAMILY_HUB_SMTP_SECURITY: 'none', FAMILY_HUB_SMTP_FROM: 'hub@example.com', FAMILY_HUB_REPORTS_TO: 'alex', FAMILY_HUB_GITHUB_TOKEN: 'e2etoken1234', FAMILY_HUB_GITHUB_API: `http://127.0.0.1:${github.address().port}` },
   stdio: ['ignore', 'inherit', 'inherit'],
 })
 const base = `http://localhost:${port}`
@@ -1291,6 +1310,90 @@ try {
     await fits(phone, `10${path.replaceAll('/', '-')}`)
   }
 
+  // ---- reports to the owner (issue #96) ----
+  // A member reports from inside a dialog, with a bad connection first: the dialog and the text both stay.
+  await sam.setViewportSize({ width: 390, height: 844 })
+  await sam.goto(`${base}/wishlists`)
+  await sam.getByRole('button', { name: 'Add a wish' }).first().click()
+  const wish = sam.getByRole('dialog').first()
+  await wish.getByLabel('What').first().fill('Half-typed wish')
+  await wish.getByRole('button', { name: 'Report a problem' }).click()
+  const form = sam.getByRole('dialog', { name: 'Report a problem' })
+  await form.getByLabel('What happened?').fill('The wish list jumps when Alex opens it. Ask @octocat.')
+  await form.getByLabel('What did you expect? (optional)').fill('It stays still')
+  await form.getByText('What is sent with this').click()
+  await form.getByText('/wishlists', { exact: true }).waitFor()
+  await shot(sam, '11-report-form')
+  await sam.route('**/api/reports', (r) => r.abort())
+  await form.getByRole('button', { name: 'Send' }).click()
+  await form.getByText('Your text is still here.').waitFor()
+  await sam.unroute('**/api/reports')
+  await form.getByRole('button', { name: 'Close', exact: true }).last().click()
+  if ((await wish.getByLabel('What').first().inputValue()) !== 'Half-typed wish') throw new Error('reporting lost what was typed in the dialog')
+  await wish.getByRole('button', { name: 'Report a problem' }).click()
+  await form.getByRole('button', { name: 'Send' }).click()
+  await sam.getByText('Your report has been sent.').waitFor()
+  await sam.getByRole('button', { name: 'Done' }).click()
+  // Only the owner has the reports page.
+  await sam.goto(`${base}/settings/app`)
+  await sam.getByText('Your report goes to the person who looks after the hub.').waitFor()
+  if (await sam.getByRole('button', { name: 'See reports' }).count()) throw new Error('a member is offered the reports')
+  await sam.goto(`${base}/reports`)
+  await sam.getByRole('heading', { name: 'Page not found' }).waitFor()
+
+  // A page that crashes keeps the menu, says so, and can be reported.
+  const before = errors.length
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.route('**/api/wishlists', (r) => r.fulfill({ json: { profiles: 5, people: 5, items: 5 } }))
+  await page.goto(`${base}/wishlists`)
+  await page.getByRole('heading', { name: 'This page hit a problem' }).waitFor()
+  await shot(page, '11-crash')
+  await page.getByRole('button', { name: 'Report it' }).click()
+  const mine = page.getByRole('dialog', { name: 'Report a problem' })
+  await mine.getByText('What is sent with this').click()
+  await mine.getByText(/TypeError/).waitFor()
+  await mine.getByLabel('What happened?').fill('Wishlists crashed')
+  await mine.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.unroute('**/api/wishlists')
+  await page.locator('.sidebar').getByRole('link', { name: 'Files' }).click()
+  await page.getByRole('heading', { name: 'This page hit a problem' }).waitFor({ state: 'detached' })
+  errors.length = before
+
+  // The owner reads the member's report, and turns it into an issue.
+  await page.goto(`${base}/settings/app`)
+  await page.getByRole('button', { name: 'See reports' }).click()
+  await page.getByRole('tab', { name: 'New (2)' }).waitFor()
+  await fits(page, '11-reports')
+  await page.getByRole('button', { name: /The wish list jumps/ }).click()
+  await page.getByText('It stays still').waitFor()
+  await page.getByText('Technical details').click()
+  await page.getByText('POST /api/reports: no answer (offline)').waitFor({ state: 'detached' })
+  await fits(page, '11-report')
+  await page.getByRole('button', { name: 'Prepare issue' }).click()
+  const body = page.getByLabel('Text', { exact: true })
+  if (!(await body.inputValue()).includes('`@octocat`')) throw new Error('the draft would notify someone on GitHub')
+  await shot(page, '11-report-draft')
+  await page.getByRole('button', { name: 'Save and check' }).click()
+  await page.getByText('This will be public').waitFor()
+  const create = page.getByRole('button', { name: 'Create issue' })
+  if (!(await create.isDisabled())) throw new Error('an issue with a family name can be sent without confirming it')
+  await fits(page, '11-report-public')
+  await page.getByRole('button', { name: 'Back to editing' }).click()
+  await body.fill((await body.inputValue()).replace('Alex', 'someone'))
+  await page.getByLabel('Title').fill('The wish list jumps when someone opens it')
+  await page.getByRole('button', { name: 'Save and check' }).click()
+  await create.click()
+  await page.getByText('GitHub could not be reached. The draft is kept.').waitFor()
+  await page.getByRole('link', { name: 'Open GitHub’s page' }).waitFor()
+  await create.click()
+  await page.getByText('An earlier try had already created this issue').waitFor()
+  await page.getByRole('link', { name: 'Issue 1 on GitHub' }).waitFor()
+  if (issues.length !== 1) throw new Error(`${issues.length} issues were created for one report`)
+  if (/Alex|Sam/.test(JSON.stringify(issues))) throw new Error('a name reached GitHub')
+  await shot(page, '11-report-sent')
+  errors.splice(before) // the 502 for the lost answer is logged by the browser
+
   if (errors.length) throw new Error(`errors in the page:\n${errors.join('\n')}`)
   console.log('web e2e: passed')
 } catch (e) {
@@ -1302,6 +1405,7 @@ try {
 } finally {
   await browser.close()
   smtp.close()
+  github.close()
   await new Promise((resolve) => { server.once('exit', resolve); server.kill() })
   rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   rmSync(data + '-key', { recursive: true, force: true })

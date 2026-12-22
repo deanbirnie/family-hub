@@ -70,7 +70,7 @@ const data = mkdtempSync(join(tmpdir(), 'family-hub-mobile-e2e-'))
 const port = await freePort()
 const server = spawn(process.execPath, ['apps/server/src/main.ts'], {
   cwd: repo,
-  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FAMILY_HUB_DATA: data, FAMILY_HUB_KEY_FILE: join(data + '-key', 'server.key'), FAMILY_HUB_APP_ORIGINS: appOrigin },
+  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FAMILY_HUB_DATA: data, FAMILY_HUB_KEY_FILE: join(data + '-key', 'server.key'), FAMILY_HUB_APP_ORIGINS: appOrigin, FAMILY_HUB_REPORTS_TO: 'alex' },
   stdio: ['ignore', 'inherit', 'inherit'],
 })
 const base = `http://localhost:${port}`
@@ -271,6 +271,7 @@ try {
   await sos.getByText(/Severe allergies: Peanuts/).waitFor()
   await sos.getByText(/last sent just now/).waitFor()
   await shot('05-sos')
+  if (await page.getByRole('button', { name: 'Report a problem' }).count()) throw new Error('the Report button shows during an SOS')
   // Back never takes the SOS off the screen.
   await back()
   await sos.getByText('Your family has been alerted.').waitFor()
@@ -281,6 +282,27 @@ try {
   await safety.getByText('Your SOS ended').waitFor()
   await safety.getByText(': Whoops: sent by mistake').waitFor()
   await safety.getByText(/Last location .*-33\.92490, 18\.42410/).waitFor()
+
+  // Reporting a problem (issue #96): Back and the lock keep the text; the list is on the web only.
+  await page.getByRole('button', { name: 'Report a problem' }).click()
+  const report = page.getByRole('dialog', { name: 'Report a problem' })
+  await report.getByLabel('What happened?').fill('The map is slow')
+  await touch('the report form')
+  await shot('06-report')
+  await back()
+  await report.waitFor({ state: 'detached' })
+  await settings('You')
+  await page.getByRole('button', { name: 'Lock now' }).click()
+  await page.getByRole('heading', { name: 'Family Hub is locked' }).waitFor()
+  const onLock = await page.evaluate(() => document.body.innerText.includes('Family Hub is locked') && document.querySelector('.report-button') !== null)
+  if (onLock) throw new Error('the Report button shows on the lock screen')
+  await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor() // it unlocks itself
+  await page.getByRole('button', { name: 'Report a problem' }).click()
+  if ((await report.getByLabel('What happened?').inputValue()) !== 'The map is slow') throw new Error('locking lost the report')
+  await report.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await settings('App')
+  await page.getByText('Open the hub in a browser to read them.').waitFor()
 
   // Signing the phone out removes it.
   await settings('You')

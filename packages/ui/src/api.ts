@@ -40,6 +40,15 @@ export interface StepResult {
   recoveryCodesLeft?: number
 }
 
+/** A request that failed, for reports: what was asked and the answer's code, never its content. */
+export interface Failure {
+  method: string
+  path: string
+  /** 0: the hub could not be reached. */
+  status: number
+  code: string
+}
+
 export interface ApiOptions {
   /** Server address; '' for the page's own server. */
   baseUrl: string
@@ -54,6 +63,8 @@ export class Api {
   token = ''
   /** Called when the server says the session is gone (expired, signed out elsewhere). */
   onSignedOut: (() => void) | null = null
+  /** Told about every failed request (the Report button remembers them). */
+  onFailed: ((f: Failure) => void) | null = null
 
   constructor(opts: ApiOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '')
@@ -74,6 +85,7 @@ export class Api {
         cache: 'no-store',
       })
     } catch {
+      this.onFailed?.({ method, path, status: 0, code: 'offline' })
       throw new ApiError(0, 'offline', 'Could not reach Family Hub. Check your connection.')
     }
     const text = await res.text()
@@ -82,11 +94,13 @@ export class Api {
       try {
         data = JSON.parse(text)
       } catch {
+        this.onFailed?.({ method, path, status: res.status, code: 'bad_response' })
         throw new ApiError(res.status, 'bad_response', 'The server sent something unexpected.')
       }
     }
     if (!res.ok) {
       const err = (data ?? {}) as { error?: string; message?: string }
+      this.onFailed?.({ method, path, status: res.status, code: err.error ?? 'error' })
       const error = new ApiError(res.status, err.error ?? 'error', err.message ?? `Request failed (${res.status}).`)
       if (res.status === 401 && path !== '/api/auth/login' && !path.startsWith('/api/auth/totp')) this.onSignedOut?.()
       throw error
@@ -118,12 +132,13 @@ export class Api {
       xhr.onload = () => {
         clean()
         if (xhr.status >= 200 && xhr.status < 300) { resolve(); return }
+        this.onFailed?.({ method: 'POST', path: '/api/files/upload', status: xhr.status, code: 'upload_failed' })
         if (xhr.status === 401) this.onSignedOut?.()
         let message = 'The upload failed. Please try again.'
         try { message = JSON.parse(xhr.responseText).message ?? message } catch { /* non-JSON proxy error */ }
         reject(new ApiError(xhr.status, 'upload_failed', message))
       }
-      xhr.onerror = () => { clean(); reject(new Error('Could not upload. Check your connection.')) }
+      xhr.onerror = () => { clean(); this.onFailed?.({ method: 'POST', path: '/api/files/upload', status: 0, code: 'offline' }); reject(new Error('Could not upload. Check your connection.')) }
       xhr.onabort = () => { clean(); reject(new Error('Upload cancelled.')) }
       signal?.addEventListener('abort', abort, { once: true })
       if (signal?.aborted) { clean(); reject(new Error('Upload cancelled.')); return }
@@ -142,6 +157,7 @@ export class Api {
       credentials: this.client === 'web' ? 'same-origin' : 'omit', cache: 'no-store', signal,
     })
     if (!res.ok) {
+      this.onFailed?.({ method: 'GET', path, status: res.status, code: 'download_failed' })
       if (res.status === 401) this.onSignedOut?.()
       const data = await res.json().catch(() => ({})) as { message?: string }
       throw new ApiError(res.status, 'download_failed', data.message ?? 'Could not download this document.')

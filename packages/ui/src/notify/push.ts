@@ -31,6 +31,8 @@ export interface NotificationSettings {
   home: boolean
   school: boolean
   safety: boolean
+  /** New reports, for the person who receives them (issue #96). */
+  reports: boolean
   sendHour: number
 }
 
