@@ -188,13 +188,13 @@ function InviteDialog({ ctx, open, onClose }: { ctx: HubContext; open: boolean; 
             <label className="check">
               <input type="radio" name="role" checked={role === 'member'} onChange={() => setRole('member')} />
               <span>
-                <strong>Member</strong> — uses everything in the hub
+                <strong>Member</strong> — uses Files, Calendar and Wishlists, and safety check-ins
               </span>
             </label>
             <label className="check">
               <input type="radio" name="role" checked={role === 'admin'} onChange={() => setRole('admin')} />
               <span>
-                <strong>Parent</strong> — also invites people, manages accounts, and sees Quick Info and Contacts
+                <strong>Parent</strong> — also invites people, manages accounts, and sees everything kept for parents: Quick Info, Contacts, Health, School, Bills & budget, Home & car and In case of emergency
               </span>
             </label>
           </fieldset>
@@ -233,7 +233,7 @@ function ManageDialog({ ctx, member, onClose }: { ctx: HubContext; member: Membe
           <div className="manage-row">
             <div>
               <strong>Role</strong>
-              <p className="muted">{member.role === 'admin' ? 'Parent: can invite people, manage accounts, and see Quick Info and Contacts.' : 'Member.'}</p>
+              <p className="muted">{member.role === 'admin' ? 'Parent: can invite people, manage accounts, and see everything kept for parents.' : 'Member: uses Files, Calendar and Wishlists, and safety check-ins.'}</p>
             </div>
             <Button
               variant="secondary"

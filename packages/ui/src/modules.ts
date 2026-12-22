@@ -113,7 +113,7 @@ export const MODULES: HubModule[] = [
     name: 'Bills & budget',
     path: '/money',
     icon: PiggyBank,
-    description: 'Bills, subscriptions and invoices with due dates and renewal deadlines; the budget comes next.',
+    description: 'Bills, subscriptions and invoices with due dates and renewal deadlines, and the monthly budget, savings and debts.',
     status: 'ready',
     phase: 6,
     parentsOnly: true,

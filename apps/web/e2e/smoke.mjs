@@ -122,6 +122,27 @@ try {
   // 401s while signed out (and for the deliberately wrong password) are expected.
   page.on('console', (m) => m.type() === 'error' && !/status of 401/.test(m.text()) && errors.push(m.text()))
   const shot = async (p, name) => shots && p.screenshot({ path: join(out, `${name}.png`), fullPage: true })
+  /** The page as it is now fits a phone: nothing scrolls sideways at 390 or 320 wide. */
+  const fits = async (p, name) => {
+    const size = p.viewportSize()
+    for (const width of [390, 320]) {
+      await p.setViewportSize({ width, height: 844 })
+      const wide = await p.evaluate(() => {
+        if (document.documentElement.scrollWidth <= innerWidth) return null
+        const over = [...document.querySelectorAll('.content *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4)
+        return `${document.documentElement.scrollWidth}: ${over.map((e) => `${e.tagName.toLowerCase()}.${e.getAttribute('class')}`).join(', ')}`
+      })
+      if (wide) throw new Error(`${name} scrolls sideways at ${width} wide (${wide})`)
+      if (width === 390) await shot(p, `${name}-phone`)
+    }
+    if (shots) {
+      await p.setViewportSize({ width: 390, height: 844 })
+      await p.emulateMedia({ colorScheme: 'dark' })
+      await shot(p, `${name}-phone-dark`)
+      await p.emulateMedia({ colorScheme: null })
+    }
+    await p.setViewportSize(size)
+  }
 
   // First run: the admin.
   await page.goto(base)
@@ -320,6 +341,7 @@ try {
   await page.getByLabel('Search contacts').fill('0101')
   await page.getByRole('link', { name: 'Call Gran Tester (Mobile)' }).waitFor()
   await shot(page, '07g-contacts')
+  await fits(page, '07g-contacts')
   await page.getByRole('button', { name: 'Export' }).click()
   const [vcf] = await Promise.all([page.waitForEvent('download'), page.getByRole('dialog').getByRole('button', { name: 'Save file' }).click()])
   const vcard = readFileSync(await vcf.path(), 'utf8')
@@ -532,6 +554,7 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByRole('img', { name: 'Weight over time' }).waitFor()
   await shot(page, '07j-health')
+  await fits(page, '07j-health')
   // An episode: a medicine plan, a dose, a second dose too soon (warned, given with a reason), an observation, a hospital stay.
   await page.getByRole('button', { name: 'Start an episode' }).click()
   await hd.getByLabel('What is it').fill('Fever and cough')
@@ -569,6 +592,7 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByRole('group', { name: 'Add to the timeline' }).getByRole('button', { name: 'Vitals' }).waitFor()
   await shot(page, '07k-episode')
+  await fits(page, '07k-episode')
   // A handover report, made in the browser: previewed, then saved as a PDF.
   await page.getByRole('button', { name: 'Handover report (PDF)' }).click()
   await hd.getByRole('button', { name: 'Make the PDF' }).click()
@@ -665,6 +689,7 @@ try {
   await page.getByText('Invoice: Joe’s Plumbing').waitFor()
   await page.getByText('Showmax: free trial ends', { exact: false }).waitFor()
   await shot(page, '07m-money')
+  await fits(page, '07m-money')
   // The budget: a planned expense saved for over two months, a debt, then this month's plan with income and spending.
   const monthIn = (n) => {
     const d = new Date()
@@ -732,6 +757,7 @@ try {
   await page.getByRole('button', { name: 'Yes', exact: true }).click()
   await page.getByText('Rules (1)').waitFor()
   await shot(page, '07o-budget')
+  await fits(page, '07o-budget')
   await page.getByRole('button', { name: '12 months', exact: true }).click()
   await page.getByRole('heading', { name: 'The last 12 months' }).waitFor()
   await page.getByRole('button', { name: 'The month', exact: true }).click()
@@ -780,6 +806,7 @@ try {
   await tab('Overview')
   await page.getByText('The Polo: service').waitFor()
   await shot(page, '07n-home-care')
+  await fits(page, '07n-home-care')
   // School: a child's year with a term, dates from school onto the calendar, a reminder, an extra-mural (weekly on the calendar), a school contact, a school cost, the child's folder.
   await page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'School' }).click()
   await page.getByRole('heading', { name: 'Getting started' }).waitFor()
@@ -881,6 +908,7 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByRole('heading', { name: /^Timetable \d{4}$/ }).waitFor()
   await shot(page, '07p-school')
+  await fits(page, '07p-school')
   await page.getByRole('button', { name: 'Open Alex Tester’s folder' }).click()
   await page.waitForURL(/\/files\/[A-Za-z0-9-]+$/)
   await page.getByRole('heading', { name: 'Files' }).waitFor()
@@ -930,6 +958,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.getByText('UK 9').waitFor()
   await shot(page, '06n-wishlist')
+  await fits(page, '06n-wishlist')
   // Sam opens Alex's list and is getting the shoes.
   const alexList = await sam.evaluate(async () => {
     const w = await (await fetch('/api/wishlists')).json()
@@ -1014,6 +1043,7 @@ try {
   // Christmas is always there; Gran's Contacts page shows the gift as bought.
   await page.locator('section.card', { has: page.getByRole('heading', { name: /Christmas/ }) }).waitFor()
   await shot(page, '06q-gift-planner')
+  await fits(page, '06q-gift-planner')
 
   // In case of emergency: the hub's email works; a guardian, and their letter with the pack's password.
   await page.goto(`${base}/settings`)
@@ -1084,6 +1114,7 @@ try {
   for (let i = 1; i <= pack.numPages; i++) packText += (await (await pack.getPage(i)).getTextContent()).items.map((it) => it.str ?? '').join(' ') + ' '
   for (const w of ['Sam needs his blue blanket to sleep.', 'Aunt Mary', 'Alex Quinn Tester', 'Gran Tester']) if (!packText.includes(w)) throw new Error(`the pack is missing "${w}"`)
   await shot(page, '06s-emergency-pack')
+  await fits(page, '06s-emergency-pack')
   // Neither the password nor the instructions reached the server readable.
   const served = await page.evaluate(async () => (await fetch('/api/emergency')).text())
   if (served.includes(packPassword) || served.includes('blue blanket')) throw new Error('the server can read the password or the instructions')
@@ -1160,6 +1191,13 @@ try {
   await phone.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
   if (!(await phone.locator('.bottom-nav').isVisible())) throw new Error('no bottom navigation on a phone-sized screen')
   await shot(phone, '09-phone-home')
+  // Every main page fits a phone, narrow ones too.
+  for (const path of ['/', '/files', '/info', '/contacts', '/calendar', '/wishlists', '/gifts', '/emergency', '/family', '/settings']) {
+    await phone.goto(`${base}${path}`)
+    await phone.locator('.content h1').first().waitFor()
+    await phone.waitForLoadState('networkidle')
+    await fits(phone, `10${path.replaceAll('/', '-')}`)
+  }
 
   if (errors.length) throw new Error(`errors in the page:\n${errors.join('\n')}`)
   console.log('web e2e: passed')

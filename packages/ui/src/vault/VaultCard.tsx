@@ -127,7 +127,7 @@ export function VaultCard({ ctx }: { ctx: HubContext }) {
       actions={!status.data.exists ? <Badge>Not set up</Badge> : unlocked ? <Badge tone="success">Open on this device</Badge> : <Badge>Locked</Badge>}
     >
       <p className="muted">
-        Quick Info is kept in the family vault, encrypted on your devices: the server cannot read it. Only parents can open it.
+        Quick Info and Health are kept in the family vault, encrypted on your devices: the server cannot read them. Only parents can open it.
       </p>
       {notice && <Banner kind="success" onClose={() => setNotice('')}>{notice}</Banner>}
 

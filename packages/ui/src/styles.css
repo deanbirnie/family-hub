@@ -446,12 +446,30 @@ legend {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
+}
+
+.card-actions,
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Icons keep their size beside long text. */
+.lucide {
+  flex: none;
 }
 
 .card-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -876,19 +894,29 @@ button.avatar {
   color: #6b4bb5;
 }
 
+.module-icon-contacts {
+  background: #e2f1f6;
+  color: #1f7590;
+}
+
 .module-icon-calendar {
   background: #fbe8e4;
-  color: #c0543a;
+  color: #b84c33;
+}
+
+.module-icon-health {
+  background: #fde6e9;
+  color: #c0394d;
 }
 
 .module-icon-lists {
   background: #e3f4ea;
-  color: #2f8a55;
+  color: #277a4a;
 }
 
 .module-icon-meals {
   background: #fdf0d9;
-  color: #b07812;
+  color: #97650a;
 }
 
 .module-icon-board {
@@ -898,7 +926,7 @@ button.avatar {
 
 .module-icon-money {
   background: #e1f3f1;
-  color: #23827a;
+  color: #1d7a72;
 }
 
 .module-icon-home {
@@ -906,20 +934,76 @@ button.avatar {
   color: #5c5c5c;
 }
 
+.module-icon-school {
+  background: #e8ebfc;
+  color: #4a5cc4;
+}
+
+.module-icon-wishlists {
+  background: #f8e6fa;
+  color: #9a3fa8;
+}
+
+/* On dark, one quiet background and a lighter icon (at least 4.5:1). */
 @media (prefers-color-scheme: dark) {
-  .module-icon {
-    filter: brightness(0.85) saturate(1.1);
+  .module-icon-files {
+    background: var(--surface-2);
+    color: #7fb4ee;
   }
 
-  .module-icon-files,
-  .module-icon-info,
-  .module-icon-calendar,
-  .module-icon-lists,
-  .module-icon-meals,
-  .module-icon-board,
-  .module-icon-money,
+  .module-icon-info {
+    background: var(--surface-2);
+    color: #b59cf0;
+  }
+
+  .module-icon-contacts {
+    background: var(--surface-2);
+    color: #6cc3dc;
+  }
+
+  .module-icon-calendar {
+    background: var(--surface-2);
+    color: #f09a85;
+  }
+
+  .module-icon-health {
+    background: var(--surface-2);
+    color: #f58d9b;
+  }
+
+  .module-icon-lists {
+    background: var(--surface-2);
+    color: #74cf9b;
+  }
+
+  .module-icon-meals {
+    background: var(--surface-2);
+    color: #e6b455;
+  }
+
+  .module-icon-board {
+    background: var(--surface-2);
+    color: #ee8fbb;
+  }
+
+  .module-icon-money {
+    background: var(--surface-2);
+    color: #66c9bf;
+  }
+
   .module-icon-home {
     background: var(--surface-2);
+    color: #b9bec6;
+  }
+
+  .module-icon-school {
+    background: var(--surface-2);
+    color: #9dabf5;
+  }
+
+  .module-icon-wishlists {
+    background: var(--surface-2);
+    color: #d99be3;
   }
 }
 
@@ -1035,6 +1119,7 @@ button.avatar {
 .item-main {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .item-main > div:first-child {
@@ -1244,6 +1329,16 @@ progress {
     flex-wrap: wrap;
   }
 
+  /* Buttons that do not fit beside the text go on a line of their own. */
+  .item-list li {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .item-list .item-main {
+    flex-basis: 170px;
+  }
+
   .member-badges {
     order: 3;
     width: 100%;
@@ -1386,6 +1481,7 @@ progress {
 
 .contacts-search {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1399,6 +1495,7 @@ progress {
 
 .contacts-search input {
   flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -1486,6 +1583,7 @@ progress {
 
 .select-small {
   width: auto;
+  max-width: 100%;
 }
 
 /* ---- people and dates (phase 3) ---- */
@@ -2135,8 +2233,15 @@ progress {
   min-width: 0;
 }
 
-.budget-amount {
+.item-list li > .qi-search {
+  min-width: 0;
+}
+
+.budget-lines li .budget-amount,
+.item-list li > .budget-amount {
+  flex: 0 0 8.5em;
   width: 8.5em;
+  min-width: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
