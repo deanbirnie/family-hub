@@ -2,15 +2,16 @@
  * Family Contacts: the parents' shared address book. Stored encrypted with
  * the server key (docs/DATA-PROTECTION.md, "Family Contacts").
  */
-import { Cake, Download, FileUp, Mail, Phone, Plus, Search, Tags, Trash2, UserRound } from 'lucide-react'
+import { Cake, Download, FileUp, Mail, Phone, Plus, Search, Tags, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ApiError } from '../api.ts'
 import type { HubContext } from '../Shell.tsx'
-import { Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
+import { Actions, Badge, Banner, Button, Card, Dialog, Field, PageActions, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
 import { DATE_KINDS, formatImportantDate, nextComing, whenWords, type ImportantDate, type Relation } from '../people/dates.ts'
 import { AboutEditor, DatesEditor, emptyAbout, RelativesSection, type About, type Member, type Parent } from '../people/PeopleSections.tsx'
 import { emptyKeepInTouch, KeepInTouchEditor, TimelineSection, type KeepInTouch } from '../people/Timeline.tsx'
 import { ExportDialog, GroupsDialog, ImportDialog, type Group } from '../people/ImportExport.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 export const CATEGORIES = {
   family: 'Family',
@@ -128,20 +129,18 @@ function ContactsBody({ ctx }: { ctx: HubContext }) {
         title="Contacts"
         subtitle="The family’s shared address book: family and friends, school, doctors, insurers and trades."
         actions={
-          <div className="row">
-            <Button icon={<Plus size={16} aria-hidden />} onClick={() => setEditingId('new')}>
-              Add contact
-            </Button>
-            <Button variant="secondary" icon={<FileUp size={16} aria-hidden />} onClick={() => setImporting(true)}>
-              Import
-            </Button>
-            <Button variant="secondary" icon={<Download size={16} aria-hidden />} disabled={!contacts.data?.contacts.length} onClick={() => setExporting(true)}>
-              Export
-            </Button>
-            <Button variant="ghost" icon={<Tags size={16} aria-hidden />} onClick={() => setManagingGroups(true)}>
-              Groups
-            </Button>
-          </div>
+          <PageActions
+            main={
+              <Button icon={<Plus size={16} aria-hidden />} onClick={() => setEditingId('new')}>
+                Add contact
+              </Button>
+            }
+            more={[
+              { label: 'Import', icon: <FileUp size={16} aria-hidden />, variant: 'secondary', onSelect: () => setImporting(true) },
+              { label: 'Export', icon: <Download size={16} aria-hidden />, variant: 'secondary', disabled: !contacts.data?.contacts.length, onSelect: () => setExporting(true) },
+              { label: 'Groups', icon: <Tags size={16} aria-hidden />, onSelect: () => setManagingGroups(true) },
+            ]}
+          />
         }
       />
       {contacts.error && <Banner kind="error">{contacts.error}</Banner>}
@@ -326,7 +325,7 @@ function ContactDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!contact || !window.confirm(`Delete ${contact.name}? They are also removed as anyone’s emergency contact.`)) return
+    if (!contact || !(await confirmAction(`Delete ${contact.name}?`, 'They are also removed as anyone’s emergency contact. This cannot be undone.'))) return
     await api.del(`/api/contacts/${contact.id}`)
     onClose(true)
   })
@@ -447,24 +446,11 @@ function ContactDialog({
           <textarea id="contact-note" className="textarea" rows={3} placeholder="Only parents see this. Left out of exports unless you choose otherwise." value={form.note} onChange={(e) => set('note', e.target.value)} maxLength={2000} />
         </div>
         {(save.error || remove.error) && <Banner kind="error">{save.error || remove.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-          {contact && (
-            <>
-              <Button type="button" variant="secondary" icon={<Download size={16} aria-hidden />} onClick={() => setExporting(true)}>
-                Export
-              </Button>
-              <Button type="button" variant="danger" busy={remove.busy} icon={<Trash2 size={16} aria-hidden />} onClick={() => void remove.run()}>
-                Delete
-              </Button>
-            </>
-          )}
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose(false)} onDelete={contact ? () => void remove.run() : undefined} deleting={remove.busy} extra={contact && (
+            <Button type="button" variant="secondary" icon={<Download size={16} aria-hidden />} onClick={() => setExporting(true)}>
+              Export
+            </Button>
+          )} />
       </form>
     </Dialog>
   )

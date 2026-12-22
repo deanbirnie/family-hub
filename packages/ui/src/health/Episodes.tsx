@@ -10,7 +10,7 @@ import { ApiError } from '../api.ts'
 import type { Contact } from '../pages/Contacts.tsx'
 import type { HubContext } from '../Shell.tsx'
 import { navigate } from '../router.ts'
-import { Badge, Banner, Button, Card, Dialog, useAction } from '../ui.tsx'
+import { Actions, Badge, Banner, Button, Card, Dialog, useAction } from '../ui.tsx'
 import { vault } from '../vault/store.ts'
 import {
   ENTRY_TYPES,
@@ -37,6 +37,8 @@ import { decryptHealth, encryptHealth, optionLabel, type FieldDef, type HealthCo
 import { AttachDocuments, Documents, FieldInput } from './parts.tsx'
 import { EpisodeReportDialog } from './ReportDialogs.tsx'
 import type { ReportInput } from './reports.ts'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 type Rec = StoredHealthRecord & { content: HealthContent }
 interface Person {
@@ -116,7 +118,7 @@ export function EpisodesCard({ ctx, person, records, onOpen, onChanged }: { ctx:
             {f.hospital === 'yes' && !f.discharged && f.status !== 'closed' && <Badge tone="warning">In hospital</Badge>}
           </div>
           <div className="muted small">
-            {f.status === 'closed' ? `${(f.started ?? '').slice(0, 10)} to ${f.closed ?? ''}${f.outcome ? ` · ${f.outcome}` : ''}` : `Since ${whenShort(parseStamp(f.started), now)}`}
+            {f.status === 'closed' ? `${dateText((f.started ?? '').slice(0, 10))} to ${dateText(f.closed)}${f.outcome ? ` · ${f.outcome}` : ''}` : `Since ${whenShort(parseStamp(f.started), now)}`}
           </div>
           {next.map((n) => (
             <div key={n.text} className={`small ${n.late ? 'field-error' : ''}`}>
@@ -192,14 +194,7 @@ function EpisodeDialog({ ctx, person, record, onClose }: { ctx: HubContext; pers
         ))}
         {!record && <p className="muted small">Everything in an episode is visible to the other parent as soon as it is saved.</p>}
         {save.error && <Banner kind="error">{save.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            {record ? 'Save' : 'Start'}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose()} submit={record ? 'Save' : 'Start'} />
       </form>
     </Dialog>
   )
@@ -250,7 +245,7 @@ export function EpisodeView({
   const episode = records.find((r) => r.id === episodeId && r.content.kind === 'episode')
   const { entries, plans, doses } = useMemo(() => episodeParts(records, episodeId), [records, episodeId])
   const remove = useAction(async () => {
-    if (!episode || !window.confirm('Delete this episode, with its whole timeline and medicine plans? This cannot be undone.')) return
+    if (!episode || !(await confirmAction('Delete this episode?', 'Its whole timeline and its medicine plans go too. This cannot be undone.'))) return
     for (const r of [...entries, ...plans]) await ctx.platform.api.del(`/api/health/records/${r.id}`)
     await ctx.platform.api.del(`/api/health/records/${episode.id}`)
     await reload()
@@ -302,7 +297,7 @@ export function EpisodeView({
         actions={<Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label="Edit the episode" onClick={() => setEditing({ what: 'episode' })} />}
       >
         <div className="row">
-          {closed ? <Badge>Closed {f.closed}</Badge> : <Badge tone="accent">Open</Badge>}
+          {closed ? <Badge>Closed {dateText(f.closed)}</Badge> : <Badge tone="accent">Open</Badge>}
           {inHospital && !f.discharged && !closed && <Badge tone="warning">In hospital</Badge>}
           <span className="muted small">
             Started {whenShort(parseStamp(f.started), now)}
@@ -340,7 +335,7 @@ export function EpisodeView({
               Reopen
             </Button>
           )}
-          <Button variant="ghost" icon={<Trash2 size={16} aria-hidden />} busy={remove.busy} onClick={() => void remove.run()}>
+          <Button variant="ghost" className="btn-delete" icon={<Trash2 size={16} aria-hidden />} busy={remove.busy} onClick={() => void remove.run()}>
             Delete
           </Button>
         </div>
@@ -425,7 +420,7 @@ export function EpisodeView({
       )}
 
       {temps.length > 0 && (
-        <Card title="Temperature">
+        <Card>
           <div className="episode-chart">
             <TrendChart title="Temperature" unit="°C" points={temps.map((t) => ({ date: t.at, value: t.value }))} label={(d) => whenShort(parseStamp(d), now)} />
           </div>
@@ -475,7 +470,7 @@ export function EpisodeView({
                   ))}
                   {e.content.documents.length > 0 && <Documents ctx={ctx} documents={e.content.documents} />}
                 </div>
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the ${optionLabel(ENTRY_TYPES, ef.type ?? 'note').toLowerCase()} at ${ef.at?.replace('T', ' ')}`} onClick={() => setEditing({ what: 'entry', type: (ef.type ?? 'note') as EntryType, record: e })} />
+                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the ${optionLabel(ENTRY_TYPES, ef.type ?? 'note').toLowerCase()} at ${dateText(ef.at, { time: true })}`} onClick={() => setEditing({ what: 'entry', type: (ef.type ?? 'note') as EntryType, record: e })} />
               </li>
             )
           })}
@@ -509,7 +504,7 @@ function PlanRow({ plan, doses, now, closed, onGive, onEdit }: { plan: Rec; dose
         <div className="muted small">
           {s.last ? `Last given ${whenShort(s.last.at, now)} (${span(now - s.last.at)} ago)` : 'None given yet'}
           {` · ${s.inLast24} in the last 24 hours`}
-          {f.until && ` · until ${f.until}`}
+          {f.until && ` · until ${dateText(f.until, { time: true })}`}
         </div>
         {!closed && next && <div className={`small ${next.late ? 'field-error' : ''}`}>{next.text.replace(`${f.medicine}: `, 'Next: ')}</div>}
         {s.missed > 0 && (
@@ -624,7 +619,7 @@ function EntryDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!record || !window.confirm('Delete this from the timeline?')) return
+    if (!record || !(await confirmAction('Delete this from the timeline?', 'This cannot be undone.'))) return
     await ctx.platform.api.del(`/api/health/records/${record.id}`)
     onClose(true)
   })
@@ -684,19 +679,7 @@ function EntryDialog({
         {type === 'observation' && <SymptomPicker value={fields.symptoms ?? ''} onChange={(v) => set('symptoms', v)} />}
         <AttachDocuments ctx={ctx} documents={documents} onChange={setDocuments} />
         {(save.error || remove.error) && <Banner kind="error">{save.error || remove.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            {warnings.length > 0 ? 'Save anyway' : 'Save'}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-          {record && (
-            <Button type="button" variant="danger" icon={<Trash2 size={16} aria-hidden />} busy={remove.busy} onClick={() => void remove.run()}>
-              Delete
-            </Button>
-          )}
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose()} onDelete={record ? () => void remove.run() : undefined} deleting={remove.busy} submit={warnings.length > 0 ? 'Save anyway' : 'Save'} />
       </form>
     </Dialog>
   )
@@ -753,12 +736,12 @@ function PlanDialog({ ctx, person, episodeId, record, contacts, onClose }: { ctx
     onClose(true)
   })
   const stop = useAction(async () => {
-    if (!record || !window.confirm(`Stop ${fields.medicine} now? No more doses will be reminded.`)) return
+    if (!record || !(await confirmAction(`Stop ${fields.medicine} now?`, 'No more doses will be reminded. Doses already logged stay in the timeline.', 'Stop it', false))) return
     await saveHealth(ctx, person.id, 'plan', { ...fields, stoppedAt: nowStamp() }, [], record)
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!record || !window.confirm('Delete this plan? Doses already logged stay in the timeline.')) return
+    if (!record || !(await confirmAction('Delete this plan?', 'Doses already logged stay in the timeline.'))) return
     await ctx.platform.api.del(`/api/health/records/${record.id}`)
     onClose(true)
   })
@@ -790,24 +773,11 @@ function PlanDialog({ ctx, person, episodeId, record, contacts, onClose }: { ctx
         ))}
         {fields.stoppedAt && <p className="muted small">Stopped {fields.stoppedAt.replace('T', ' ')}.</p>}
         {(save.error || stop.error || remove.error) && <Banner kind="error">{save.error || stop.error || remove.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-          {record && !fields.stoppedAt && (
+        <Actions busy={save.busy} onCancel={() => onClose()} onDelete={record ? () => void remove.run() : undefined} deleting={remove.busy} extra={!fields.stoppedAt && record && (
             <Button type="button" variant="secondary" busy={stop.busy} onClick={() => void stop.run()}>
               Stop now
             </Button>
-          )}
-          {record && (
-            <Button type="button" variant="danger" icon={<Trash2 size={16} aria-hidden />} busy={remove.busy} onClick={() => void remove.run()}>
-              Delete
-            </Button>
-          )}
-        </div>
+          )} />
       </form>
     </Dialog>
   )
@@ -856,14 +826,7 @@ function HospitalDialog({ ctx, person, episode, discharge, onClose }: { ctx: Hub
         {!discharge && !episode.content.fields.hospital && <p className="muted small">The timeline then also takes vitals, ward rounds and how they are feeling.</p>}
         {discharge && <AttachDocuments ctx={ctx} documents={documents} onChange={setDocuments} />}
         {save.error && <Banner kind="error">{save.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose()} />
       </form>
     </Dialog>
   )
@@ -937,14 +900,7 @@ function CloseDialog({ ctx, person, episode, plans, onClose }: { ctx: HubContext
         </fieldset>
         <p className="muted small">The episode stays under Past episodes with its whole timeline. Dose reminders stop.</p>
         {save.error && <Banner kind="error">{save.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Close the episode
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose()} submit="Close the episode" />
       </form>
     </Dialog>
   )

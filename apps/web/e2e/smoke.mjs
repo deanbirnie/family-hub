@@ -171,7 +171,9 @@ try {
 
   // The hub.
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
-  await page.getByText('Important family documents, stored on your own server.').waitFor()
+  await page.getByRole('navigation', { name: 'Your hub' }).getByRole('link', { name: 'Files' }).waitFor()
+  // What is not built yet is named quietly, not shown as a module.
+  await page.getByText(/^Planned:/).waitFor()
   // Parents are reminded to save the server key until one confirms it.
   await page.getByText('Save the server key to your password manager.').waitFor()
   await shot(page, '04-home')
@@ -213,7 +215,8 @@ try {
   // Members cannot invite.
   await sam.goto(`${base}/files`)
   await sam.getByText('Policy.txt', { exact: true }).waitFor()
-  await sam.getByRole('button', { name: 'Rename Policy.txt', exact: true }).click()
+  await sam.getByRole('button', { name: 'More for Policy.txt', exact: true }).click()
+  await sam.getByRole('menuitem', { name: 'Rename' }).click()
   await sam.getByLabel('Name', { exact: true }).fill('Shared policy.txt')
   await sam.getByRole('button', { name: 'Save', exact: true }).click()
   await sam.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -249,7 +252,7 @@ try {
     })
   }
   await authenticator(page)
-  await page.goto(`${base}/settings`)
+  await page.goto(`${base}/settings/security`)
   const vaultCard = page.locator('section', { has: page.getByRole('heading', { name: 'Family vault' }) })
   await vaultCard.getByRole('button', { name: 'Set up the family vault' }).click()
   const recoveryKey = (await page.getByLabel('Recovery key', { exact: true }).textContent()).trim()
@@ -270,7 +273,7 @@ try {
   // six words that must match on both screens.
   const second = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, storageState: await context.storageState() })).newPage()
   second.on('pageerror', (e) => errors.push(e.message))
-  await second.goto(`${base}/settings`)
+  await second.goto(`${base}/settings/security`)
   const secondVault = second.locator('section', { has: second.getByRole('heading', { name: 'Family vault' }) })
   await secondVault.getByText('Locked', { exact: true }).waitFor()
   await secondVault.getByRole('button', { name: 'Get access from another device' }).click()
@@ -299,7 +302,7 @@ try {
   await second.context().close()
 
   // Members never see the vault.
-  await sam.goto(`${base}/settings`)
+  await sam.goto(`${base}/settings/security`)
   await sam.getByRole('heading', { name: 'Where you’re signed in' }).waitFor()
   if (await sam.getByRole('heading', { name: 'Family vault' }).count()) throw new Error('a member sees the family vault')
 
@@ -506,6 +509,7 @@ try {
   await shot(page, '07h-coming-up')
   // Settings has the notifications card; the service worker that shows them is served.
   await page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Notifications' }).click()
   await page.locator('section.card', { has: page.getByRole('heading', { name: 'Notifications' }) }).getByText('Send date and expiry reminders from').waitFor()
   const sw = await page.evaluate(async () => {
     const r = await fetch('/sw.js')
@@ -523,12 +527,17 @@ try {
   await hd.getByRole('button', { name: 'Save' }).click()
   await hd.waitFor({ state: 'detached' })
   await page.getByText('Severe allergies:').waitFor()
+  const section = (name) => page.getByRole('tab', { name, exact: true }).click()
+  await section('Medicines & visits')
   await page.getByRole('button', { name: 'Add a medicine' }).click()
   await hd.getByLabel('Medicine', { exact: true }).fill('Ventolin')
   await hd.getByLabel('Dose and how often').fill('2 puffs when needed')
   await hd.getByRole('button', { name: 'Save' }).click()
   await hd.waitFor({ state: 'detached' })
   await page.getByText('2 puffs when needed').waitFor()
+  // A severe allergy stays in view on every section.
+  await section('History')
+  await page.getByText('Severe allergies:').waitFor()
   await page.getByRole('button', { name: 'Add to history' }).click()
   await hd.getByLabel('Title').fill('Chest X-ray')
   await hd.getByLabel('Upload a health document').setInputFiles({ name: 'xray-report.txt', mimeType: 'text/plain', buffer: Buffer.from('Clear lungs.') })
@@ -537,6 +546,7 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'xray-report.txt' }).waitFor()
   // An appointment goes on the family calendar as "Appointment – name" (nothing medical); a measurement draws a chart.
+  await section('Medicines & visits')
   await page.getByRole('button', { name: 'Add an appointment' }).click()
   const apptDay = new Date(Date.now() + 86_400_000)
   const apptIso = `${apptDay.getFullYear()}-${String(apptDay.getMonth() + 1).padStart(2, '0')}-${String(apptDay.getDate()).padStart(2, '0')}`
@@ -547,12 +557,24 @@ try {
   await page.getByText('Asthma review').waitFor()
   const calendarEvents = await page.evaluate(async (day) => (await fetch(`/api/calendar/events?from=${day}&to=${day}`)).text(), apptIso)
   if (!calendarEvents.includes('Appointment – Alex Tester') || calendarEvents.includes('Asthma')) throw new Error(`unexpected calendar entry: ${calendarEvents}`)
-  await page.getByRole('button', { name: 'Add a measurement' }).click()
-  await hd.getByLabel('Height (cm)').fill('178')
-  await hd.getByLabel('Weight (kg)').fill('80')
-  await hd.getByRole('button', { name: 'Save' }).click()
-  await hd.waitFor({ state: 'detached' })
+  await fits(page, '07j-health-visits')
+  // One measurement is a number with its date; the second makes it a chart.
+  await section('Vaccines & growth')
+  const measure = async (day, height, weight) => {
+    await page.getByRole('button', { name: 'Add a measurement' }).click()
+    await hd.getByLabel('Date', { exact: true }).fill(day)
+    await hd.getByLabel('Height (cm)').fill(height)
+    await hd.getByLabel('Weight (kg)').fill(weight)
+    await hd.getByRole('button', { name: 'Save' }).click()
+    await hd.waitFor({ state: 'detached' })
+  }
+  await measure(apptIso.replace(/^\d{4}/, (y) => String(Number(y) - 1)), '177', '79')
+  await page.locator('.trend-single', { hasText: 'Weight' }).getByText('79 kg').waitFor()
+  if (await page.getByRole('img', { name: 'Weight over time' }).count()) throw new Error('one measurement is drawn as a chart')
+  await measure(apptIso.replace(/^\d{4}/, (y) => String(Number(y) - 1)).replace(/\d\d$/, (d) => (d === '01' ? '02' : '01')), '178', '80')
   await page.getByRole('img', { name: 'Weight over time' }).waitFor()
+  await fits(page, '07j-health-growth')
+  await section('Overview')
   await shot(page, '07j-health')
   await fits(page, '07j-health')
   // An episode: a medicine plan, a dose, a second dose too soon (warned, given with a reason), an observation, a hospital stay.
@@ -585,7 +607,7 @@ try {
   await hd.getByRole('button', { name: 'Cough', exact: true }).click()
   await hd.getByRole('button', { name: 'Save' }).click()
   await hd.waitFor({ state: 'detached' })
-  await page.getByRole('img', { name: 'Temperature over time' }).waitFor()
+  await page.locator('.trend-single', { hasText: 'Temperature' }).getByText('38.6 °C').waitFor()
   await page.getByRole('button', { name: 'Admitted to hospital' }).click()
   await hd.getByLabel('Hospital', { exact: true }).fill('Red Cross Children’s')
   await hd.getByRole('button', { name: 'Save' }).click()
@@ -819,20 +841,23 @@ try {
   await hd.getByLabel('Term 1 ends').fill(isoIn(60))
   await hd.getByRole('button', { name: 'Save' }).click()
   await hd.waitFor({ state: 'detached' })
-  await page.getByRole('heading', { name: 'Little Acorns' }).waitFor()
+  await page.getByText('Little Acorns').waitFor()
   await page.getByText('Term 1 now').waitFor()
+  await section('Dates & activities')
   await page.getByRole('button', { name: 'Add dates from school' }).click()
   await hd.getByLabel('What (1)').fill('Sports day')
   await hd.getByLabel('Date (1)').fill(isoIn(14))
   await hd.getByRole('button', { name: 'Add to the calendar' }).click()
   await hd.waitFor({ state: 'detached' })
   await page.getByText('Sports day – Alex Tester').waitFor()
+  await section('To do')
   await page.getByRole('button', { name: 'Add a reminder' }).click()
   await hd.getByLabel('What', { exact: true }).fill('Costume for the concert')
   await hd.getByLabel('When it is needed').fill(isoIn(3))
   await hd.getByRole('button', { name: 'Save' }).click()
   await hd.waitFor({ state: 'detached' })
   await page.getByText('Costume for the concert').waitFor()
+  await section('Dates & activities')
   await page.getByRole('button', { name: 'Add an extra-mural' }).click()
   await hd.getByLabel('Activity').fill('Swimming')
   await hd.getByLabel('Who runs it').fill('Aqua Kids')
@@ -845,6 +870,8 @@ try {
   await page.getByRole('link', { name: /Call to cancel or postpone Swimming/ }).waitFor()
   const swimEvents = await page.evaluate(async (range) => (await fetch(`/api/calendar/events?from=${range[0]}&to=${range[1]}`)).text(), [isoIn(0), isoIn(21)])
   if ((swimEvents.match(/Swimming – Alex Tester/g) ?? []).length < 2) throw new Error('the extra-mural is not weekly on the calendar')
+  await fits(page, '07p-school-dates')
+  await section('The school year')
   await page.getByRole('button', { name: 'Add a contact' }).click()
   await hd.getByLabel('Who (from Contacts)').selectOption({ label: 'Gran Tester' })
   await hd.getByLabel('Role').selectOption('teacher')
@@ -859,6 +886,7 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByText('Concert costume').waitFor()
   // 7b: plan the year, what to bring (tomorrow's first), a form ticked off, a stationery list ticked and copied.
+  await section('To do')
   await page.getByText(/\d of 7 done/).waitFor()
   const nextSchoolDay = (() => {
     let n = (new Date().getDay() + 1) % 7
@@ -881,6 +909,7 @@ try {
   await page.getByText('Zoo outing').waitFor()
   await page.getByLabel('Done: Zoo outing').click()
   await page.getByText('Done (1)').waitFor()
+  await section('The school year')
   await page.getByRole('button', { name: 'Add a list' }).click()
   await hd.getByLabel('Item 1', { exact: true }).fill('HB pencils')
   await hd.getByLabel('How many of item 1').fill('4')
@@ -894,6 +923,8 @@ try {
   await hd.waitFor({ state: 'detached' })
   await page.getByText('0 of 1 bought').waitFor()
   // 7c: a test (reminded a week and a day before) and the timetable.
+  await fits(page, '07p-school-year')
+  await section('To do')
   await page.locator('section.card', { has: page.getByRole('heading', { name: 'Homework, projects and tests' }) }).getByRole('button', { name: 'Add' }).click()
   await hd.getByLabel('Kind').selectOption('test')
   await hd.getByLabel('Subject').fill('Maths')
@@ -909,6 +940,7 @@ try {
   await page.getByRole('heading', { name: /^Timetable \d{4}$/ }).waitFor()
   await shot(page, '07p-school')
   await fits(page, '07p-school')
+  await section('The school year')
   await page.getByRole('button', { name: 'Open Alex Tester’s folder' }).click()
   await page.waitForURL(/\/files\/[A-Za-z0-9-]+$/)
   await page.getByRole('heading', { name: 'Files' }).waitFor()
@@ -917,6 +949,7 @@ try {
   // Locking the vault hides it all (in-app navigation: a reload would already forget the key).
   const nav = page.getByRole('navigation', { name: 'Main' }).first()
   await nav.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Security' }).click()
   await page.locator('section', { has: page.getByRole('heading', { name: 'Family vault' }) }).getByRole('button', { name: 'Lock now' }).click()
   await nav.getByRole('link', { name: 'Quick Info' }).click()
   await page.getByRole('heading', { name: 'Family vault' }).waitFor()
@@ -939,7 +972,7 @@ try {
   await sam.getByText('It is kept for parents only.').waitFor()
   // But everyone sees the family calendar: tomorrow's swimming is on the home page.
   await sam.goto(`${base}/`)
-  await sam.locator('section.card', { has: sam.getByRole('heading', { name: 'Today' }) }).getByText('Swimming', { exact: true }).waitFor()
+  await sam.locator('section.card', { has: sam.getByRole('heading', { name: 'Next three days' }) }).getByText('Swimming', { exact: true }).waitFor()
 
   // Wishlists: Alex adds a wish; Sam marks it as theirs to get; Alex never sees that.
   await page.goto(`${base}/wishlists`)
@@ -1012,8 +1045,12 @@ try {
   await sam.getByText('Skateboard').waitFor()
   if ((await sam.evaluate(async () => (await fetch('/api/wishlists')).text())).includes('Granny')) throw new Error('the child can see who is getting their gift')
   // Turned off, the link stops working.
-  page.once('dialog', (d) => void d.accept())
+  // Asked first, in the hub's own dialog: cancelling changes nothing.
   await page.getByRole('button', { name: 'Turn off' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Turn off' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Turn (it )?off$/ }).click()
   await page.getByRole('button', { name: 'Make a link' }).waitFor()
   await visitor.reload()
   await visitor.getByText(/This wishlist link is not working/).waitFor()
@@ -1046,7 +1083,7 @@ try {
   await fits(page, '06q-gift-planner')
 
   // In case of emergency: the hub's email works; a guardian, and their letter with the pack's password.
-  await page.goto(`${base}/settings`)
+  await page.goto(`${base}/settings/family`)
   await page.locator('section.card', { has: page.getByRole('heading', { name: 'In case of emergency' }) }).getByRole('button', { name: 'Open' }).click()
   await page.getByRole('heading', { name: 'In case of emergency', level: 1 }).waitFor()
   await page.getByText('The hub sends from hub@example.com.').waitFor()
@@ -1166,11 +1203,13 @@ try {
   await safety.getByText('Sam Tester is home safe').waitFor()
 
   // Settings, then sign out and back in with password and a fresh code.
-  await page.goto(`${base}/settings`)
+  await page.goto(`${base}/settings/security`)
   await page.getByRole('heading', { name: 'Where you’re signed in' }).waitFor()
   await page.getByText('This one', { exact: true }).waitFor()
   await shot(page, '07-settings')
-  await page.getByRole('button', { name: 'Sign out' }).first().click()
+  // /settings on its own opens on You, with the list of sections beside it.
+  await page.goto(`${base}/settings`)
+  await page.locator('section.card', { has: page.getByRole('heading', { name: 'This browser' }) }).getByRole('button', { name: 'Sign out' }).click()
   await page.getByRole('heading', { name: 'Sign in' }).waitFor()
   await page.getByLabel('Username').fill('alex')
   await page.getByLabel('Password').fill('wrong password here')
@@ -1191,8 +1230,40 @@ try {
   await phone.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
   if (!(await phone.locator('.bottom-nav').isVisible())) throw new Error('no bottom navigation on a phone-sized screen')
   await shot(phone, '09-phone-home')
+  // The bottom bar: four places, and "More" for everything else.
+  const bar = phone.locator('.bottom-nav')
+  const inBar = (await bar.locator('.nav-link').allTextContents()).map((t) => t.trim())
+  if (inBar.join() !== 'Home,Calendar,Files,Quick Info,More') throw new Error(`unexpected bottom bar: ${inBar}`)
+  await bar.getByRole('button', { name: 'More' }).click()
+  const more = phone.getByRole('dialog', { name: 'More' })
+  for (const name of ['Contacts', 'Health', 'School', 'Bills & budget', 'Home & car', 'Wishlists', 'Family', 'In case of emergency', 'Settings']) await more.getByRole('link', { name, exact: true }).waitFor()
+  await shot(phone, '09-phone-more')
+  await more.getByRole('link', { name: 'Contacts', exact: true }).click()
+  await phone.getByRole('heading', { name: 'Contacts', level: 1 }).waitFor()
+  await more.waitFor({ state: 'detached' })
+  // On a phone, a page's other actions are behind "⋯".
+  await phone.getByRole('button', { name: 'More actions' }).click()
+  await phone.getByRole('menuitem', { name: 'Groups' }).waitFor()
+  await shot(phone, '09-phone-menu')
+  await phone.keyboard.press('Escape')
+  await phone.getByRole('menuitem', { name: 'Groups' }).waitFor({ state: 'detached' })
+  // A month on a phone: tapping a day lists its events below.
+  await phone.goto(`${base}/calendar`)
+  await phone.getByRole('button', { name: 'Everyone' }).click()
+  await phone.getByRole('button', { name: 'Month', exact: true }).click()
+  await phone.locator('.cal-day', { has: phone.locator('.cal-mark') }).first().click()
+  await phone.locator('.cal-daylist .cal-item').first().waitFor()
+  await fits(phone, '09-phone-month')
+  // Members have Wishlists in the bar instead of Quick Info, and nothing of the parents' in "More".
+  await sam.setViewportSize({ width: 390, height: 844 })
+  await sam.goto(base)
+  await sam.locator('.bottom-nav').getByRole('button', { name: 'More' }).click()
+  const samBar = (await sam.locator('.bottom-nav .nav-link').allTextContents()).map((t) => t.trim())
+  if (samBar.join() !== 'Home,Calendar,Files,Wishlists,More') throw new Error(`unexpected bottom bar for a member: ${samBar}`)
+  if (await sam.getByRole('dialog', { name: 'More' }).getByRole('link', { name: /Health|Quick Info|budget|emergency/ }).count()) throw new Error('a member sees the parents’ modules in "More"')
+  await shot(sam, '09-phone-more-member')
   // Every main page fits a phone, narrow ones too.
-  for (const path of ['/', '/files', '/info', '/contacts', '/calendar', '/wishlists', '/gifts', '/emergency', '/family', '/settings']) {
+  for (const path of ['/', '/files', '/info', '/contacts', '/calendar', '/wishlists', '/gifts', '/emergency', '/family', '/settings', '/settings/you', '/settings/security', '/settings/notifications', '/settings/family', '/settings/app']) {
     await phone.goto(`${base}${path}`)
     await phone.locator('.content h1').first().waitFor()
     await phone.waitForLoadState('networkidle')

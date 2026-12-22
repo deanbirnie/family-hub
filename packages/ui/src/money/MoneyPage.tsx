@@ -39,6 +39,7 @@ import {
   type InvoiceStatus,
   type Money,
 } from './model.ts'
+import { confirmAction } from '../confirm.tsx'
 
 const dayAfter = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
@@ -574,7 +575,7 @@ function AccountDialog({ ctx, account, onClose }: { ctx: HubContext; account?: A
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!account || !window.confirm(`Delete “${account.nickname}”? Bills paid from it are kept, without the account.`)) return
+    if (!account || !(await confirmAction(`Delete “${account.nickname}”?`, 'Bills paid from it are kept, without the account.'))) return
     await api.del(`/api/money/accounts/${account.id}`)
     onClose(true)
   })
@@ -635,7 +636,7 @@ function BillDialog({ ctx, money, extras, bill, type, onClose }: { ctx: HubConte
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!bill || !window.confirm(`Delete “${bill.name}” and its history? To stop it but keep the history, mark it cancelled instead.`)) return
+    if (!bill || !(await confirmAction(`Delete “${bill.name}”?`, 'Its payment history goes too. To stop it but keep the history, mark it cancelled instead.'))) return
     await api.del(`/api/money/bills/${bill.id}`)
     onClose(true)
   })
@@ -923,7 +924,7 @@ function InvoiceDialog({ ctx, money, extras, invoice, onClose }: { ctx: HubConte
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!invoice || !window.confirm('Delete this invoice? Its documents stay in the Household folder.')) return
+    if (!invoice || !(await confirmAction('Delete this invoice?', 'Its documents stay in the Household folder.'))) return
     await api.del(`/api/money/invoices/${invoice.id}`)
     onClose(true)
   })

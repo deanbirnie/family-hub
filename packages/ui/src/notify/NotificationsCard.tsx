@@ -8,6 +8,7 @@ import { timeAgo } from '../format.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Spinner, useAction, useLoad } from '../ui.tsx'
 import { fingerprint, turnOff, turnOn, type NotificationSettings, type NotificationState, type PushRoute } from './push.ts'
+import { confirmAction } from '../confirm.tsx'
 
 type HereState = 'unsupported' | 'denied' | 'off' | 'on' | 'checking'
 
@@ -67,7 +68,7 @@ export function NotificationsCard({ ctx }: { ctx: HubContext }) {
     state.reload()
   })
   const remove = useAction(async (r: PushRoute) => {
-    if (!window.confirm(`Stop notifications on ${r.label}?`)) return
+    if (!(await confirmAction(`Stop notifications on ${r.label}?`, 'It gets no more reminders until they are turned on there again.', 'Stop them'))) return
     if (r.fingerprint === mine) await turnOff(platform, state.data?.routes)
     else await api.del(`/api/notifications/subscriptions/${r.id}`)
     await checkHere()

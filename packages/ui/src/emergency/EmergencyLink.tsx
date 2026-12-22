@@ -8,6 +8,7 @@ import type { Api } from '../api.ts'
 import { AuthLayout } from '../auth/screens.tsx'
 import { Labelled } from '../money/form.tsx'
 import { Banner, Button, Spinner, errorText, useAction } from '../ui.tsx'
+import { dateText } from '../format.ts'
 
 interface State {
   family: string
@@ -17,7 +18,7 @@ interface State {
   sendAt: number | null
 }
 
-const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '')
+const when = (ms: number | null) => dateText(ms, { weekday: 'long', month: 'long', time: true })
 
 export function EmergencyLink({ api, secret }: { api: Api; secret: string }) {
   const base = `/api/emergency/link/${encodeURIComponent(secret)}`

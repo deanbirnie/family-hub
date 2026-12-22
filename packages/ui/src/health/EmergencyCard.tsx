@@ -5,13 +5,16 @@
  */
 import { AlertTriangle, Phone, X } from 'lucide-react'
 import { useState } from 'react'
+import { useOverlay } from '../overlay.ts'
 import { Button } from '../ui.tsx'
 import { ageText, type EmergencyCard } from './reports.ts'
+import { dateText } from '../format.ts'
 
 const tel = (n: string) => `tel:${n.replace(/[^0-9+]/g, '')}`
 
 export function EmergencyCardView({ cards, onClose }: { cards: EmergencyCard[]; onClose: () => void }) {
   const [index, setIndex] = useState(0)
+  useOverlay(true, onClose)
   const card = cards[index] ?? cards[0]
   return (
     <div className="emergency" role="dialog" aria-modal="true" aria-label="Emergency card">
@@ -34,7 +37,7 @@ export function EmergencyCardView({ cards, onClose }: { cards: EmergencyCard[]; 
         <div className="emergency-card">
           <h2>{card.name}</h2>
           <p className="muted">
-            {[card.birthDate && `Born ${card.birthDate} (${ageText(card.birthDate, Date.now())})`, card.idNumber && `ID ${card.idNumber}`].filter(Boolean).join(' · ')}
+            {[card.birthDate && `Born ${dateText(card.birthDate, { year: 'always' })} (${ageText(card.birthDate, Date.now())})`, card.idNumber && `ID ${card.idNumber}`].filter(Boolean).join(' · ')}
           </p>
 
           {card.severeAllergies.length > 0 && (
@@ -113,7 +116,7 @@ export function EmergencyCardView({ cards, onClose }: { cards: EmergencyCard[]; 
               ))}
             </div>
           )}
-          <p className="muted small">Updated {new Date(card.updatedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. It is updated each time Health is opened on this phone.</p>
+          <p className="muted small">Updated {dateText(card.updatedAt, { year: 'always', time: true })}. It is updated each time Health is opened on this phone.</p>
         </div>
       )}
     </div>

@@ -106,6 +106,13 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
 
+  /** Settings is under "More" on a phone, one page per section. */
+  const settings = async (section) => {
+    await page.locator('.bottom-nav').getByRole('button', { name: 'More' }).click()
+    await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: section }).click()
+  }
+
   await page.goto(appOrigin)
   await page.getByRole('heading', { name: 'Connect to your hub' }).waitFor()
   await page.getByLabel('Server address').fill('http://192.168.1.5:8080')
@@ -143,8 +150,10 @@ try {
   if (challenges !== 0) throw new Error('document operations requested an extra device unlock')
 
   // Lock, then unlock with the key again.
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await settings('Security')
   await page.getByText('This phone', { exact: true }).waitFor()
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'You' }).click()
   await page.getByRole('button', { name: 'Lock now' }).click()
   await page.getByRole('heading', { name: 'Family Hub is locked' }).waitFor()
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
@@ -155,7 +164,7 @@ try {
 
   // The family vault, set up on the phone: its keystore key (a WebCrypto
   // stand-in here) holds the family key.
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await settings('Security')
   const vaultCard = page.locator('section', { has: page.getByRole('heading', { name: 'Family vault' }) })
   await vaultCard.getByRole('button', { name: 'Set up the family vault' }).click()
   await page.getByLabel('I have saved the recovery key in my password manager').check()
@@ -164,9 +173,10 @@ try {
   await vaultCard.getByText('This phone', { exact: true }).waitFor()
   await shot('03-vault')
   // Locking the app locks the vault; the unlock that opens the app opens it again.
-  await page.getByRole('button', { name: 'Lock now' }).last().click()
+  await settings('You')
+  await page.getByRole('button', { name: 'Lock now' }).click()
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await settings('Security')
   await vaultCard.getByText('Open on this device').waitFor()
 
   // Health on the phone keeps an offline emergency card: updated while the
@@ -178,7 +188,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   // On the phone, Health is on the home page's grid.
   await page.getByRole('link', { name: 'Home', exact: true }).click()
-  await page.locator('a.module-card', { hasText: 'Health' }).click()
+  await page.locator('a.module-tile', { hasText: 'Health' }).click()
   await page.getByRole('button', { name: 'Add an allergy' }).waitFor()
   await page.waitForFunction(() => !!localStorage.getItem('familyhub.emergencyCard'))
   const cardBefore = await page.evaluate(() => localStorage.getItem('familyhub.emergencyCard'))
@@ -195,8 +205,8 @@ try {
   await page.getByRole('button', { name: 'Close the emergency card' }).click()
   // Locked and offline: unlocking cannot reach the server, but the card opens.
   await page.context().setOffline(true)
-  await page.getByRole('link', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Lock now' }).first().click()
+  await settings('You')
+  await page.getByRole('button', { name: 'Lock now' }).click()
   await page.getByRole('heading', { name: 'Family Hub is locked' }).waitFor()
   await page.getByRole('button', { name: 'Emergency card' }).click()
   const card = page.getByRole('dialog', { name: 'Emergency card' })
@@ -229,9 +239,9 @@ try {
   await safety.getByText(/Last location .*-33\.92490, 18\.42410/).waitFor()
 
   // Signing the phone out removes it.
-  await page.getByRole('link', { name: 'Settings' }).click()
-  page.once('dialog', (d) => d.accept())
+  await settings('You')
   await page.getByRole('button', { name: 'Sign this phone out' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click()
   await page.getByRole('heading', { name: 'Sign in' }).waitFor()
   if (await page.evaluate(() => localStorage.getItem('familyhub.emergencyCard'))) throw new Error('the emergency card stayed on a signed-out phone')
 

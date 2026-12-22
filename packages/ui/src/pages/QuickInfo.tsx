@@ -6,7 +6,7 @@
 import { Copy, Eye, EyeOff, FileText, Home, Pencil, Phone, Plus, Siren, Trash2, UserPlus } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { ApiError } from '../api.ts'
-import { formatDate } from '../format.ts'
+import { dateText, formatDate } from '../format.ts'
 import {
   checkSaId,
   decryptRecord,
@@ -23,9 +23,10 @@ import {
 import { syncReminders } from '../quickinfo/reminders.ts'
 import type { HubContext } from '../Shell.tsx'
 import { contactSummary, type Contact } from './Contacts.tsx'
-import { Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
+import { Actions, Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
 import { vault } from '../vault/store.ts'
 import { useVaultUnlocked, VaultCard } from '../vault/VaultCard.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 interface Profile {
   id: string
@@ -168,7 +169,7 @@ function PersonCard({
   onChanged: () => void
 }) {
   const remove = useAction(async () => {
-    if (!window.confirm(`Remove ${profile.displayName} and everything recorded about them from Quick Info?`)) return
+    if (!(await confirmAction(`Remove ${profile.displayName}?`, 'Everything recorded about them in Quick Info goes too. This cannot be undone.', 'Remove'))) return
     await ctx.platform.api.del(`/api/quick-info/profiles/${profile.id}`)
     onChanged()
   })
@@ -349,7 +350,7 @@ function SectionView({
 function FieldValue({ label, value, sensitive, date }: { label: string; value: string; sensitive?: boolean; date?: boolean }) {
   const [shown, setShown] = useState(!sensitive)
   const [copied, setCopied] = useState(false)
-  const display = date && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(Date.parse(`${value}T12:00:00`)) : value
+  const display = date && /^\d{4}-\d{2}-\d{2}$/.test(value) ? dateText(value, { year: 'always' }) : value
   return (
     <>
       <dt>{label}</dt>
@@ -450,7 +451,7 @@ function EditDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!record || !window.confirm(`Delete this ${def.title.toLowerCase().replace(/s$/, '')}?`)) return
+    if (!record || !(await confirmAction(`Delete this ${def.title.toLowerCase().replace(/s$/, '')}?`, record.content.documents.length ? 'Its linked documents stay in Files. This cannot be undone.' : 'This cannot be undone.'))) return
     await api.del(`/api/quick-info/records/${record.id}`)
     onClose(true)
   })
@@ -474,7 +475,7 @@ function EditDialog({
             type={f.type === 'date' ? 'date' : 'text'}
             inputMode={f.type === 'idNumber' ? 'numeric' : undefined}
             placeholder={f.placeholder}
-            hint={f.key === 'idNumber' && idCheck?.ok ? `Valid. Date of birth: ${formatDate(Date.parse(`${idCheck.dateOfBirth}T12:00:00`))}` : f.hint}
+            hint={f.key === 'idNumber' && idCheck?.ok ? `Valid. Date of birth: ${dateText(idCheck.dateOfBirth, { year: 'always' })}` : f.hint}
             error={f.key === 'idNumber' && idCheck && !idCheck.ok ? idCheck.problem : undefined}
             value={fields[f.key] ?? ''}
             autoComplete="off"
@@ -496,19 +497,7 @@ function EditDialog({
         )}
         <DocumentPicker ctx={ctx} documents={documents} onChange={setDocuments} />
         {(save.error || remove.error) && <Banner kind="error">{save.error || remove.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-          {record && (
-            <Button type="button" variant="danger" busy={remove.busy} icon={<Trash2 size={16} aria-hidden />} onClick={() => void remove.run()}>
-              Delete
-            </Button>
-          )}
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose(false)} onDelete={record ? () => void remove.run() : undefined} deleting={remove.busy} />
       </form>
     </Dialog>
   )
@@ -612,14 +601,7 @@ function AddPersonDialog({ ctx, profiles, onClose }: { ctx: HubContext; profiles
         <Field label="Name" value={name} onChange={(e) => (setName(e.target.value), setUserId(''))} required maxLength={60} />
         {userId && <Badge tone="accent">Linked to their account</Badge>}
         {add.error && <Banner kind="error">{add.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={add.busy}>
-            Add
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-        </div>
+        <Actions busy={add.busy} onCancel={() => onClose(false)} submit="Add" />
       </form>
     </Dialog>
   )

@@ -1,9 +1,10 @@
-import { Download, FileText, FolderOpen, FolderPlus, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Download, FileText, FolderInput, FolderOpen, FolderPlus, Pencil, Trash2, Upload } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { HubContext } from '../Shell.tsx'
 import { usePath } from '../router.ts'
-import { Banner, Button, Card, Dialog, PageHeader, Spinner, errorText, useAction, useLoad } from '../ui.tsx'
+import { Banner, Button, Card, Dialog, Menu, PageActions, PageHeader, Spinner, errorText, useAction, useLoad } from '../ui.tsx'
 import { MoveDialog, NameDialog, type FileList } from './FileDialogs.tsx'
+import { dateText } from '../format.ts'
 
 const DocumentPreview = lazy(() => import('./DocumentPreview.tsx'))
 const previewable = (f: DocumentItem) => /^(application\/pdf|image\/(png|jpeg|gif|webp))$/.test(f.mediaType) || /\.(pdf|png|jpe?g|gif|webp)$/i.test(f.name)
@@ -91,7 +92,15 @@ export function FilesPage({ ctx }: { ctx: HubContext }) {
 
   return (
     <div className="page">
-      <PageHeader title="Files" subtitle="Important documents, shared with your family." actions={<><Button variant="ghost" icon={<Trash2 size={16} />} disabled={uploading} onClick={() => setShowTrash((v) => !v)}>{showTrash ? 'Back to documents' : 'Recycle bin'}</Button>{!showTrash && <><Button variant="secondary" icon={<FolderPlus size={16} />} onClick={() => setDialog({ kind: 'new' })} disabled={uploading || !data || !!query}>New folder</Button><Button icon={<Upload size={16} />} onClick={() => input.current?.click()} disabled={uploading || !data || !!query}>Upload documents</Button></>}</>} />
+      <PageHeader title="Files" subtitle="Important documents, shared with your family." actions={showTrash
+        ? <Button variant="secondary" icon={<ArrowLeft size={16} aria-hidden />} onClick={() => setShowTrash(false)}>Back to documents</Button>
+        : <PageActions
+            main={<Button icon={<Upload size={16} aria-hidden />} onClick={() => input.current?.click()} disabled={uploading || !data || !!query}>Upload documents</Button>}
+            more={[
+              { label: 'New folder', icon: <FolderPlus size={16} aria-hidden />, variant: 'secondary', disabled: uploading || !data || !!query, onSelect: () => setDialog({ kind: 'new' }) },
+              { label: 'Recycle bin', icon: <Trash2 size={16} aria-hidden />, disabled: uploading, onSelect: () => setShowTrash(true) },
+            ]}
+          />} />
       <input ref={input} className="visually-hidden" aria-label="Choose documents" type="file" multiple onChange={(e) => void upload(Array.from(e.target.files ?? []))} />
       {notice && <Banner kind="success" onClose={() => setNotice('')}>{notice}</Banner>}
       {(error || download.error || files.error || restore.error || trash.error) && <Banner kind="error">{error || download.error || files.error || restore.error || trash.error}</Banner>}
@@ -105,13 +114,15 @@ export function FilesPage({ ctx }: { ctx: HubContext }) {
           <ul className="document-list" aria-label="Family documents">
             {data?.items.map((f) => <li key={f.id}>
               {f.kind === 'folder' ? <FolderOpen size={22} aria-hidden /> : <FileText size={22} aria-hidden />}
-              <div className="document-main"><button className="link document-name" disabled={uploading} onClick={() => { if (f.kind === 'folder') browse(f.id); else if (previewable(f)) setPreview(f); else void download.run(f) }}>{f.name}</button><span className="muted small">{f.kind === 'folder' ? (f.parentsOnly ? 'Folder · parents only' : 'Folder') : fileSize(f.size)} · {new Date(f.updatedAt).toLocaleDateString()}</span>{query && <button className="link small" onClick={() => browse(f.parentId || '')}>Show in folder</button>}</div>
+              <div className="document-main"><button className="link document-name" disabled={uploading} onClick={() => { if (f.kind === 'folder') browse(f.id); else if (previewable(f)) setPreview(f); else void download.run(f) }}>{f.name}</button><span className="muted small">{f.kind === 'folder' ? (f.parentsOnly ? 'Folder · parents only' : 'Folder') : fileSize(f.size)} · {dateText(f.updatedAt)}</span>{query && <button className="link small" onClick={() => browse(f.parentId || '')}>Show in folder</button>}</div>
               <div className="document-actions">
                 {f.kind === 'file' && <Button variant="secondary" busy={download.busy} aria-label={`Download ${f.name}`} icon={<Download size={16} />} onClick={() => void download.run(f)}>Download</Button>}
                 {f.kind === 'file' && !previewable(f) && ctx.platform.downloadFile && <Button variant="ghost" aria-label={`Open ${f.name}`} onClick={() => void download.run(f, 'open')}>Open</Button>}
-                <Button variant="ghost" aria-label={`Rename ${f.name}`} onClick={() => setDialog({ kind: 'rename', item: f })}>Rename</Button>
-                <Button variant="ghost" aria-label={`Move ${f.name}`} onClick={() => setDialog({ kind: 'move', item: f })}>Move</Button>
-                <Button variant="ghost" aria-label={`Delete ${f.name}`} onClick={() => { remove.setError(''); setDialog({ kind: 'delete', item: f }) }}>Delete</Button>
+                <Menu label={`More for ${f.name}`} items={[
+                  { label: 'Rename', icon: <Pencil size={16} aria-hidden />, onSelect: () => setDialog({ kind: 'rename', item: f }) },
+                  { label: 'Move', icon: <FolderInput size={16} aria-hidden />, onSelect: () => setDialog({ kind: 'move', item: f }) },
+                  { label: 'Delete', icon: <Trash2 size={16} aria-hidden />, danger: true, onSelect: () => { remove.setError(''); setDialog({ kind: 'delete', item: f }) } },
+                ]} />
               </div>
             </li>)}
           </ul>
@@ -120,7 +131,7 @@ export function FilesPage({ ctx }: { ctx: HubContext }) {
       {showTrash && <Card title="Recycle bin"><p className="muted">Deleted items can be restored for 30 days. Restoring a folder brings back the documents deleted with it.</p>
         {!trash.data && !trash.error && <Spinner />}
         {trash.data?.items.length === 0 && <div className="empty"><Trash2 size={28} aria-hidden /><h3>The recycle bin is empty</h3></div>}
-        <ul className="document-list" aria-label="Deleted documents">{trash.data?.items.map((f) => <li key={f.id}><div className="document-main"><strong>{f.name}</strong><span className="muted small">Removed permanently after {new Date(f.expiresAt).toLocaleDateString()}</span></div><Button variant="secondary" busy={restore.busy} aria-label={`Restore ${f.name}`} onClick={() => void restore.run(f)}>Restore</Button></li>)}</ul>
+        <ul className="document-list" aria-label="Deleted documents">{trash.data?.items.map((f) => <li key={f.id}><div className="document-main"><strong>{f.name}</strong><span className="muted small">Removed permanently after {dateText(f.expiresAt)}</span></div><Button variant="secondary" busy={restore.busy} aria-label={`Restore ${f.name}`} onClick={() => void restore.run(f)}>Restore</Button></li>)}</ul>
       </Card>}
       {dialog?.kind === 'new' && <NameDialog title="New folder" onClose={() => setDialog(null)} onSave={async (name) => { await api.post('/api/files/folders', { name, parentId: folder || null }); files.reload() }} />}
       {dialog?.kind === 'rename' && <NameDialog title={`Rename ${dialog.item.name}`} initial={dialog.item.name} onClose={() => setDialog(null)} onSave={async (name) => { await api.patch(`/api/files/${dialog.item.id}`, { name }); files.reload() }} />}

@@ -16,7 +16,8 @@ import { amountText, parseRand, rand, relative, shortDate } from '../money/model
 import type { Contact } from '../pages/Contacts.tsx'
 import { navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
-import { Badge, Banner, Button, Card, Dialog, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
+import { Badge, Banner, Button, Card, Dialog, PageHeader, Spinner, Tabs, errorText, useAction } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 const WEEKDAYS: [string, string][] = [
   ['MO', 'Monday'],
@@ -305,6 +306,7 @@ const latestYear = (data: Data, profileId: string) =>
 function ChildSchool({ ctx, data, extras, dates, child, edit, reload }: { ctx: HubContext; data: Data; extras: Extras; dates: CalItem[]; child: Data['profiles'][number]; edit: (e: Editing) => void; reload: () => Promise<void> }) {
   const { api } = ctx.platform
   const t = extras.today
+  const [tab, setTab] = useState<'now' | 'dates' | 'year'>('now')
   const year = latestYear(data, child.id)
   const contacts = data.items.filter((i): i is SchoolContact => i.kind === 'contact' && (i.profileId === child.id || i.profileId === null))
   const activities = data.items.filter((i): i is Activity => i.kind === 'activity' && i.profileId === child.id).sort((a, b) => a.from.localeCompare(b.from))
@@ -355,431 +357,467 @@ function ChildSchool({ ctx, data, extras, dates, child, edit, reload }: { ctx: H
     navigate(`/files/${folderId}`)
   })
 
+  const checks = year
+    ? [
+        { done: year.terms.length > 0, text: 'The terms and their dates', action: () => edit({ what: 'year', profileId: child.id, year }) },
+        { done: !!year.feesBillId, text: 'The fees, as a bill (linked here)', action: () => edit({ what: 'year', profileId: child.id, year }) },
+        { done: contacts.length > 0, text: 'The teacher and the school office in School contacts', action: () => edit({ what: 'contact', profileId: child.id }) },
+        { done: lists.some((l) => l.year === year.year && (l.type === 'stationery' || l.type === 'uniform')), text: 'The stationery and uniform lists', action: () => edit({ what: 'list', profileId: child.id, type: 'stationery' }) },
+        { done: costs.some((p) => p.month.startsWith(String(year.year))), text: 'This year’s school costs planned (camp, uniform, photos)', action: () => edit({ what: 'cost', profileId: child.id }) },
+        { done: childDates.length > 0, text: 'The dates the school has sent so far', action: () => edit({ what: 'dates', profileId: child.id }) },
+        { done: bring.length > 0, text: 'What to bring on which day', action: () => edit({ what: 'list', profileId: child.id, type: 'bring' }) },
+      ]
+    : []
+  const planning = checks.some((c) => !c.done)
+  const plan = year && <PlanTheYear key={child.id} checks={checks} year={year.year} />
+
   return (
     <div className="stack">
-      <Card
-        title={
-          <>
-            <GraduationCap size={18} aria-hidden /> {year ? year.school : 'School'}
-          </>
-        }
-        actions={
-          <>
-            {year && <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label="Edit the school year" onClick={() => edit({ what: 'year', profileId: child.id, year })} />}
-            <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'year', profileId: child.id })}>
-              New year
-            </Button>
-          </>
-        }
-      >
-        {year && (
-          <>
-            <p>
-              <strong>{child.displayName}</strong> · {year.grade || 'class not set'} · {year.year}
-              {term && <Badge tone="accent">{term.name} now</Badge>}
-            </p>
-            {year.terms.length > 0 && (
-              <ul className="item-list small">
-                {year.terms.map((x) => (
-                  <li key={x.name}>
-                    <div className="item-main">{x.name}</div>
-                    <span className="muted">
-                      {shortDate(x.start, t)} – {shortDate(x.end, t)}
-                    </span>
+      {year && (
+        <p className="school-line">
+          <strong>{child.displayName}</strong> · {year.school}
+          {year.grade && ` · ${year.grade}`} {term && <Badge tone="accent">{term.name} now</Badge>}
+        </p>
+      )}
+      <Tabs
+        label="School sections"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          ['now', 'To do'],
+          ['dates', 'Dates & activities'],
+          ['year', 'The school year'],
+        ]}
+      />
+      {tab === 'now' && (
+        <>
+          {planning && plan}
+          <WhatToBring lists={bring} today={t} onEdit={(l) => edit({ what: 'list', profileId: child.id, list: l })} onAdd={() => edit({ what: 'list', profileId: child.id, type: 'bring' })} />
+
+          <Card
+            title={
+              <>
+                <Bell size={18} aria-hidden /> Reminders
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'reminder', profileId: child.id })}>
+                Add a reminder
+              </Button>
+            }
+          >
+            {upcomingReminders.length === 0 && <p className="muted small">For the irregular things: a costume for Friday, money for the cake sale, a photo for the class project, plan for book week.</p>}
+            <ul className="item-list">
+              {upcomingReminders.map((r) => (
+                <li key={r.id}>
+                  <label className="check-box">
+                    <input type="checkbox" aria-label={`Done: ${r.what}`} checked={r.done} onChange={() => void toggleDone.run(r)} />
+                  </label>
+                  <div className="item-main">
+                    <div>
+                      {r.what}
+                      {r.profileId === null && <Badge>All children</Badge>}
+                    </div>
+                    <div className="muted small">
+                      {shortDate(r.date, t)} ({relative(t, r.date)}){r.notes && ` · ${r.notes}`}
+                    </div>
+                  </div>
+                  <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${r.what}`} onClick={() => edit({ what: 'reminder', profileId: child.id, reminder: r })} />
+                </li>
+              ))}
+            </ul>
+            {pastReminders.length > 0 && (
+              <details>
+                <summary className="small">Done and past ({pastReminders.length})</summary>
+                <ul className="item-list small">
+                  {pastReminders
+                    .slice(-20)
+                    .reverse()
+                    .map((r) => (
+                      <li key={r.id}>
+                        <label className="check-box">
+                          <input type="checkbox" aria-label={`Done: ${r.what}`} checked={r.done} onChange={() => void toggleDone.run(r)} />
+                        </label>
+                        <div className="item-main">
+                          {r.what} <span className="muted">{shortDate(r.date, t)}</span>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            )}
+            {toggleDone.error && <Banner kind="error">{toggleDone.error}</Banner>}
+          </Card>
+
+          <Card
+            title={
+              <>
+                <FileSignature size={18} aria-hidden /> Forms and permission slips
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'form', profileId: child.id })}>
+                Add a form
+              </Button>
+            }
+          >
+            {forms.filter((f) => !f.done).length === 0 && <p className="muted small">Outings, indemnities, consent forms: what each needs (sign, pay, return), by when, with the form itself. Reminded 3 days and a day before, until it is done.</p>}
+            <ul className="item-list">
+              {forms
+                .filter((f) => !f.done)
+                .map((f) => (
+                  <li key={f.id}>
+                    <label className="check-box">
+                      <input type="checkbox" aria-label={`Done: ${f.what}`} checked={f.done} onChange={() => void formDone.run(f)} />
+                    </label>
+                    <div className="item-main">
+                      <div>
+                        <strong>{f.what}</strong> <Badge>{f.needs}</Badge> {f.amount !== null && rand(f.amount)}
+                      </div>
+                      <div className={`small ${f.due < t ? 'field-error' : 'muted'}`}>
+                        by {shortDate(f.due, t)} ({relative(t, f.due)}){f.notes && ` · ${f.notes}`}
+                      </div>
+                      {f.documents.length > 0 && <Documents ctx={ctx} documents={f.documents} />}
+                    </div>
+                    <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${f.what}`} onClick={() => edit({ what: 'form', profileId: child.id, form: f })} />
+                  </li>
+                ))}
+            </ul>
+            {forms.some((f) => f.done) && (
+              <details>
+                <summary className="small">Done ({forms.filter((f) => f.done).length})</summary>
+                <ul className="item-list small">
+                  {forms
+                    .filter((f) => f.done)
+                    .reverse()
+                    .map((f) => (
+                      <li key={f.id}>
+                        <label className="check-box">
+                          <input type="checkbox" aria-label={`Done: ${f.what}`} checked onChange={() => void formDone.run(f)} />
+                        </label>
+                        <div className="item-main">
+                          {f.what} <span className="muted">{f.doneOn ? `done ${shortDate(f.doneOn, t)}` : ''}</span>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            )}
+            {formDone.error && <Banner kind="error">{formDone.error}</Banner>}
+          </Card>
+
+          <Card
+            title={
+              <>
+                <BookOpen size={18} aria-hidden /> Homework, projects and tests
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'homework', profileId: child.id })}>
+                Add
+              </Button>
+            }
+          >
+            {homework.filter((h) => !h.done).length === 0 && <p className="muted small">For when they are older: homework (reminded the day before), projects and tests (a week and a day before).</p>}
+            <ul className="item-list">
+              {homework
+                .filter((h) => !h.done)
+                .map((h) => (
+                  <li key={h.id}>
+                    <label className="check-box">
+                      <input type="checkbox" aria-label={`Done: ${h.what}`} checked={h.done} onChange={() => void homeworkDone.run(h)} />
+                    </label>
+                    <div className="item-main">
+                      <div>
+                        {h.type !== 'homework' && <Badge tone={h.type === 'test' ? 'warning' : 'accent'}>{h.type === 'test' ? 'Test' : 'Project'}</Badge>} {h.subject && <strong>{h.subject}: </strong>}
+                        {h.what}
+                      </div>
+                      <div className={`small ${h.due < t ? 'field-error' : 'muted'}`}>
+                        {shortDate(h.due, t)} ({relative(t, h.due)}){h.notes && ` · ${h.notes}`}
+                      </div>
+                    </div>
+                    <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${h.what}`} onClick={() => edit({ what: 'homework', profileId: child.id, homework: h })} />
+                  </li>
+                ))}
+            </ul>
+            {homeworkDone.error && <Banner kind="error">{homeworkDone.error}</Banner>}
+          </Card>
+
+          <TimetableCard timetable={timetable} today={t} onEdit={() => edit({ what: 'timetable', profileId: child.id, timetable })} />
+        </>
+      )}
+      {tab === 'dates' && (
+        <>
+          <Card
+            title={
+              <>
+                <CalendarPlus size={18} aria-hidden /> School dates
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'dates', profileId: child.id })}>
+                Add dates from school
+              </Button>
+            }
+          >
+            {childDates.length === 0 ? (
+              <p className="muted small">When the school sends dates (open day, sports day, concerts, photo day, closing day), add them here several at once. They go on the family calendar, tagged to {child.displayName}.</p>
+            ) : (
+              <ul className="item-list">
+                {childDates.slice(0, 12).map((d) => (
+                  <li key={d.eventId + d.day}>
+                    <div className="item-main">
+                      <div>{d.title}</div>
+                      <div className="muted small">
+                        {shortDate(d.day, t)}
+                        {!d.allDay && ` ${d.start.slice(11, 16)}`} ({relative(t, d.day)})
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="small">
-              Fees:{' '}
-              {fees ? (
-                <>
-                  <strong>{fees.name}</strong> {rand(fees.amount)}
-                  {fees.nextDue && `, next ${shortDate(fees.nextDue, t)}`}{' '}
-                  <button className="link" onClick={() => navigate('/money')}>
-                    Bills
-                  </button>
-                </>
-              ) : (
-                <span className="muted">not linked: add the fees as a bill in Bills & budget, then choose it here (Edit).</span>
-              )}
-            </p>
-          </>
-        )}
-      </Card>
+          </Card>
 
-      {year && (
-        <PlanTheYear
-          checks={[
-            { done: year.terms.length > 0, text: 'The terms and their dates', action: () => edit({ what: 'year', profileId: child.id, year }) },
-            { done: !!year.feesBillId, text: 'The fees, as a bill (linked here)', action: () => edit({ what: 'year', profileId: child.id, year }) },
-            { done: contacts.length > 0, text: 'The teacher and the school office in School contacts', action: () => edit({ what: 'contact', profileId: child.id }) },
-            { done: lists.some((l) => l.year === year.year && (l.type === 'stationery' || l.type === 'uniform')), text: 'The stationery and uniform lists', action: () => edit({ what: 'list', profileId: child.id, type: 'stationery' }) },
-            { done: costs.some((p) => p.month.startsWith(String(year.year))), text: 'This year’s school costs planned (camp, uniform, photos)', action: () => edit({ what: 'cost', profileId: child.id }) },
-            { done: childDates.length > 0, text: 'The dates the school has sent so far', action: () => edit({ what: 'dates', profileId: child.id }) },
-            { done: bring.length > 0, text: 'What to bring on which day', action: () => edit({ what: 'list', profileId: child.id, type: 'bring' }) },
-          ]}
-          year={year.year}
-        />
+          <Card
+            title={
+              <>
+                <Trophy size={18} aria-hidden /> Extra-murals
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'activity', profileId: child.id })}>
+                Add an extra-mural
+              </Button>
+            }
+          >
+            {activities.length === 0 && <p className="muted small">Swimming, ballet, soccer, music: who runs it, where and when, the number to cancel or postpone, and what it costs. Each goes on the calendar for its term.</p>}
+            <ul className="item-list">
+              {activities.map((a) => {
+                const provider = contactOf(a.contactId)
+                const cancel = contactOf(a.cancelContactId)
+                const cancelNumber = a.cancelPhone || cancel?.phones[0]?.number
+                const bill = extras.bills.find((b) => b.id === a.billId)
+                const invoice = extras.invoices.find((i) => i.id === a.invoiceId)
+                const planned = extras.planned.find((p) => p.id === a.plannedId)
+                const over = a.to < t
+                return (
+                  <li key={a.id} className={over ? 'muted' : ''}>
+                    <div className="item-main">
+                      <div>
+                        <strong>{a.name}</strong>
+                        {a.term && <Badge>{a.term}</Badge>}
+                        {over && <Badge>Ended</Badge>}
+                      </div>
+                      <div className="small">
+                        {a.sessions.map((x) => `${WEEKDAYS.find(([d]) => d === x.day)?.[1]}s ${x.start}–${x.end}`).join(', ')}
+                        {a.location && ` · ${a.location}`}
+                      </div>
+                      <div className="muted small">
+                        {shortDate(a.from, t)} to {shortDate(a.to, t)}
+                        {(a.who || provider) && ` · ${[a.who, provider?.name].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ')}`}
+                        {a.cost !== null && ` · ${rand(a.cost)} ${PER.find(([p]) => p === a.costPer)?.[1] ?? ''}`}
+                        {bill && ` · bill: ${bill.name}`}
+                        {invoice && ` · invoice: ${invoice.from}${invoice.status === 'paid' ? ' (paid)' : ''}`}
+                        {planned && ` · planned: ${planned.name}`}
+                      </div>
+                    </div>
+                    {cancelNumber && !over && (
+                      <a className="btn btn-ghost" href={tel(cancelNumber)} aria-label={`Call to cancel or postpone ${a.name}: ${cancelNumber}`}>
+                        <Phone size={16} aria-hidden />
+                        <span>Cancel or postpone</span>
+                      </a>
+                    )}
+                    <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${a.name}`} onClick={() => edit({ what: 'activity', profileId: child.id, activity: a })} />
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
+        </>
       )}
-
-      <Card
-        title={
-          <>
-            <CalendarPlus size={18} aria-hidden /> School dates
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'dates', profileId: child.id })}>
-            Add dates from school
-          </Button>
-        }
-      >
-        {childDates.length === 0 ? (
-          <p className="muted small">When the school sends dates (open day, sports day, concerts, photo day, closing day), add them here several at once. They go on the family calendar, tagged to {child.displayName}.</p>
-        ) : (
-          <ul className="item-list">
-            {childDates.slice(0, 12).map((d) => (
-              <li key={d.eventId + d.day}>
-                <div className="item-main">
-                  <div>{d.title}</div>
-                  <div className="muted small">
-                    {shortDate(d.day, t)}
-                    {!d.allDay && ` ${d.start.slice(11, 16)}`} ({relative(t, d.day)})
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card
-        title={
-          <>
-            <Bell size={18} aria-hidden /> Reminders
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'reminder', profileId: child.id })}>
-            Add a reminder
-          </Button>
-        }
-      >
-        {upcomingReminders.length === 0 && <p className="muted small">For the irregular things: a costume for Friday, money for the cake sale, a photo for the class project, plan for book week.</p>}
-        <ul className="item-list">
-          {upcomingReminders.map((r) => (
-            <li key={r.id}>
-              <input type="checkbox" aria-label={`Done: ${r.what}`} checked={r.done} onChange={() => void toggleDone.run(r)} />
-              <div className="item-main">
-                <div>
-                  {r.what}
-                  {r.profileId === null && <Badge>All children</Badge>}
-                </div>
-                <div className="muted small">
-                  {shortDate(r.date, t)} ({relative(t, r.date)}){r.notes && ` · ${r.notes}`}
-                </div>
-              </div>
-              <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${r.what}`} onClick={() => edit({ what: 'reminder', profileId: child.id, reminder: r })} />
-            </li>
-          ))}
-        </ul>
-        {pastReminders.length > 0 && (
-          <details>
-            <summary className="small">Done and past ({pastReminders.length})</summary>
-            <ul className="item-list small">
-              {pastReminders
-                .slice(-20)
-                .reverse()
-                .map((r) => (
-                  <li key={r.id}>
-                    <input type="checkbox" aria-label={`Done: ${r.what}`} checked={r.done} onChange={() => void toggleDone.run(r)} />
-                    <div className="item-main">
-                      {r.what} <span className="muted">{shortDate(r.date, t)}</span>
-                    </div>
-                  </li>
-                ))}
-            </ul>
-          </details>
-        )}
-        {toggleDone.error && <Banner kind="error">{toggleDone.error}</Banner>}
-      </Card>
-
-      <WhatToBring lists={bring} today={t} onEdit={(l) => edit({ what: 'list', profileId: child.id, list: l })} onAdd={() => edit({ what: 'list', profileId: child.id, type: 'bring' })} />
-
-      <Card
-        title={
-          <>
-            <FileSignature size={18} aria-hidden /> Forms and permission slips
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'form', profileId: child.id })}>
-            Add a form
-          </Button>
-        }
-      >
-        {forms.filter((f) => !f.done).length === 0 && <p className="muted small">Outings, indemnities, consent forms: what each needs (sign, pay, return), by when, with the form itself. Reminded 3 days and a day before, until it is done.</p>}
-        <ul className="item-list">
-          {forms
-            .filter((f) => !f.done)
-            .map((f) => (
-              <li key={f.id}>
-                <input type="checkbox" aria-label={`Done: ${f.what}`} checked={f.done} onChange={() => void formDone.run(f)} />
-                <div className="item-main">
-                  <div>
-                    <strong>{f.what}</strong> <Badge>{f.needs}</Badge> {f.amount !== null && rand(f.amount)}
-                  </div>
-                  <div className={`small ${f.due < t ? 'field-error' : 'muted'}`}>
-                    by {shortDate(f.due, t)} ({relative(t, f.due)}){f.notes && ` · ${f.notes}`}
-                  </div>
-                  {f.documents.length > 0 && <Documents ctx={ctx} documents={f.documents} />}
-                </div>
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${f.what}`} onClick={() => edit({ what: 'form', profileId: child.id, form: f })} />
-              </li>
-            ))}
-        </ul>
-        {forms.some((f) => f.done) && (
-          <details>
-            <summary className="small">Done ({forms.filter((f) => f.done).length})</summary>
-            <ul className="item-list small">
-              {forms
-                .filter((f) => f.done)
-                .reverse()
-                .map((f) => (
-                  <li key={f.id}>
-                    <input type="checkbox" aria-label={`Done: ${f.what}`} checked onChange={() => void formDone.run(f)} />
-                    <div className="item-main">
-                      {f.what} <span className="muted">{f.doneOn ? `done ${shortDate(f.doneOn, t)}` : ''}</span>
-                    </div>
-                  </li>
-                ))}
-            </ul>
-          </details>
-        )}
-        {formDone.error && <Banner kind="error">{formDone.error}</Banner>}
-      </Card>
-
-      <Card
-        title={
-          <>
-            <ListChecks size={18} aria-hidden /> Uniform, stationery and kit
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'list', profileId: child.id, type: 'stationery' })}>
-            Add a list
-          </Button>
-        }
-      >
-        {lists.filter((l) => l.type !== 'bring').length === 0 && <p className="muted small">The school’s stationery list, the uniform, sports kit: ticked as bought. Copy a list to next year or to another child.</p>}
-        {lists
-          .filter((l) => l.type !== 'bring')
-          .map((l) => {
-            const got = l.items.filter((x) => x.done).length
-            return (
-              <div key={l.id} className="school-list">
-                <div className="row">
-                  <strong>{l.name}</strong>
-                  <span className="muted small">
-                    {l.year} · {got} of {l.items.length} {l.type === 'uniform' || l.type === 'kit' ? 'got' : 'bought'}
-                  </span>
-                  <Button variant="ghost" aria-label={`Copy ${l.name}`} onClick={() => edit({ what: 'copy-list', list: l })}>
-                    Copy
-                  </Button>
-                  <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${l.name}`} onClick={() => edit({ what: 'list', profileId: child.id, list: l })} />
-                </div>
-                <ul className="school-items">
-                  {l.items.map((x, i) => (
-                    <li key={i}>
-                      <label className="check">
-                        <input type="checkbox" checked={x.done} onChange={() => void setList.run(l, l.items.map((y, j) => (j === i ? { ...y, done: !y.done } : y)))} />
-                        <span className={x.done ? 'school-got' : ''}>
-                          {x.text}
-                          {x.qty && <span className="muted"> × {x.qty}</span>}
+      {tab === 'year' && (
+        <>
+          <Card
+            title={
+              <>
+                <GraduationCap size={18} aria-hidden /> {year ? year.school : 'School'}
+              </>
+            }
+            actions={
+              <>
+                {year && <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label="Edit the school year" onClick={() => edit({ what: 'year', profileId: child.id, year })} />}
+                <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'year', profileId: child.id })}>
+                  New year
+                </Button>
+              </>
+            }
+          >
+            {year && (
+              <>
+                <p>
+                  <strong>{child.displayName}</strong> · {year.grade || 'class not set'} · {year.year}
+                  {term && <Badge tone="accent">{term.name} now</Badge>}
+                </p>
+                {year.terms.length > 0 && (
+                  <ul className="item-list small">
+                    {year.terms.map((x) => (
+                      <li key={x.name}>
+                        <div className="item-main">{x.name}</div>
+                        <span className="muted">
+                          {shortDate(x.start, t)} – {shortDate(x.end, t)}
                         </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
-        {setList.error && <Banner kind="error">{setList.error}</Banner>}
-      </Card>
-
-      <Card
-        title={
-          <>
-            <Trophy size={18} aria-hidden /> Extra-murals
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'activity', profileId: child.id })}>
-            Add an extra-mural
-          </Button>
-        }
-      >
-        {activities.length === 0 && <p className="muted small">Swimming, ballet, soccer, music: who runs it, where and when, the number to cancel or postpone, and what it costs. Each goes on the calendar for its term.</p>}
-        <ul className="item-list">
-          {activities.map((a) => {
-            const provider = contactOf(a.contactId)
-            const cancel = contactOf(a.cancelContactId)
-            const cancelNumber = a.cancelPhone || cancel?.phones[0]?.number
-            const bill = extras.bills.find((b) => b.id === a.billId)
-            const invoice = extras.invoices.find((i) => i.id === a.invoiceId)
-            const planned = extras.planned.find((p) => p.id === a.plannedId)
-            const over = a.to < t
-            return (
-              <li key={a.id} className={over ? 'muted' : ''}>
-                <div className="item-main">
-                  <div>
-                    <strong>{a.name}</strong>
-                    {a.term && <Badge>{a.term}</Badge>}
-                    {over && <Badge>Ended</Badge>}
-                  </div>
-                  <div className="small">
-                    {a.sessions.map((x) => `${WEEKDAYS.find(([d]) => d === x.day)?.[1]}s ${x.start}–${x.end}`).join(', ')}
-                    {a.location && ` · ${a.location}`}
-                  </div>
-                  <div className="muted small">
-                    {shortDate(a.from, t)} to {shortDate(a.to, t)}
-                    {(a.who || provider) && ` · ${[a.who, provider?.name].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(', ')}`}
-                    {a.cost !== null && ` · ${rand(a.cost)} ${PER.find(([p]) => p === a.costPer)?.[1] ?? ''}`}
-                    {bill && ` · bill: ${bill.name}`}
-                    {invoice && ` · invoice: ${invoice.from}${invoice.status === 'paid' ? ' (paid)' : ''}`}
-                    {planned && ` · planned: ${planned.name}`}
-                  </div>
-                </div>
-                {cancelNumber && !over && (
-                  <a className="btn btn-ghost" href={tel(cancelNumber)} aria-label={`Call to cancel or postpone ${a.name}: ${cancelNumber}`}>
-                    <Phone size={16} aria-hidden />
-                    <span>Cancel or postpone</span>
-                  </a>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${a.name}`} onClick={() => edit({ what: 'activity', profileId: child.id, activity: a })} />
-              </li>
-            )
-          })}
-        </ul>
-      </Card>
-
-      <Card
-        title={
-          <>
-            <Users size={18} aria-hidden /> School contacts
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'contact', profileId: child.id })}>
-            Add a contact
-          </Button>
-        }
-      >
-        {contacts.length === 0 && <p className="muted small">The teacher, the office, aftercare, coaches and the lift club, from Contacts (add them there first).</p>}
-        <ul className="item-list">
-          {contacts.map((c) => {
-            const person = contactOf(c.contactId)
-            const phone = person?.phones[0]?.number
-            return (
-              <li key={c.id}>
-                <div className="item-main">
-                  <div>
-                    <strong>{person?.name ?? 'Removed contact'}</strong> <span className="muted small">{ROLES.find(([r]) => r === c.role)?.[1]}</span>
-                    {c.profileId === null && <Badge>All children</Badge>}
+                <p className="small">
+                  Fees:{' '}
+                  {fees ? (
+                    <>
+                      <strong>{fees.name}</strong> {rand(fees.amount)}
+                      {fees.nextDue && `, next ${shortDate(fees.nextDue, t)}`}{' '}
+                      <button className="link" onClick={() => navigate('/money')}>
+                        Bills
+                      </button>
+                    </>
+                  ) : (
+                    <span className="muted">not linked: add the fees as a bill in Bills & budget, then choose it here (Edit).</span>
+                  )}
+                </p>
+              </>
+            )}
+          </Card>
+          {!planning && plan}
+          <Card
+            title={
+              <>
+                <ListChecks size={18} aria-hidden /> Uniform, stationery and kit
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'list', profileId: child.id, type: 'stationery' })}>
+                Add a list
+              </Button>
+            }
+          >
+            {lists.filter((l) => l.type !== 'bring').length === 0 && <p className="muted small">The school’s stationery list, the uniform, sports kit: ticked as bought. Copy a list to next year or to another child.</p>}
+            {lists
+              .filter((l) => l.type !== 'bring')
+              .map((l) => {
+                const got = l.items.filter((x) => x.done).length
+                return (
+                  <div key={l.id} className="school-list">
+                    <div className="row">
+                      <strong>{l.name}</strong>
+                      <span className="muted small">
+                        {l.year} · {got} of {l.items.length} {l.type === 'uniform' || l.type === 'kit' ? 'got' : 'bought'}
+                      </span>
+                      <Button variant="ghost" aria-label={`Copy ${l.name}`} onClick={() => edit({ what: 'copy-list', list: l })}>
+                        Copy
+                      </Button>
+                      <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${l.name}`} onClick={() => edit({ what: 'list', profileId: child.id, list: l })} />
+                    </div>
+                    <ul className="school-items">
+                      {l.items.map((x, i) => (
+                        <li key={i}>
+                          <label className="check">
+                            <input type="checkbox" checked={x.done} onChange={() => void setList.run(l, l.items.map((y, j) => (j === i ? { ...y, done: !y.done } : y)))} />
+                            <span className={x.done ? 'school-got' : ''}>
+                              {x.text}
+                              {x.qty && <span className="muted"> × {x.qty}</span>}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  {(c.note || person?.emails[0]) && <div className="muted small">{[c.note, person?.emails[0]].filter(Boolean).join(' · ')}</div>}
-                </div>
-                {phone && (
-                  <a className="btn btn-ghost" href={tel(phone)} aria-label={`Call ${person?.name}`}>
-                    <Phone size={16} aria-hidden />
-                    <span>{phone}</span>
-                  </a>
-                )}
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${person?.name ?? 'contact'}`} onClick={() => edit({ what: 'contact', profileId: child.id, contact: c })} />
-              </li>
-            )
-          })}
-        </ul>
-      </Card>
+                )
+              })}
+            {setList.error && <Banner kind="error">{setList.error}</Banner>}
+          </Card>
 
-      <Card
-        title="School costs"
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'cost', profileId: child.id })}>
-            Plan a school cost
-          </Button>
-        }
-      >
-        {costs.length === 0 ? (
-          <p className="muted small">Camp, tours, uniform, stationery, photos, the concert costume: plan each for its month and save towards it, so it is already in the budget.</p>
-        ) : (
-          <ul className="item-list">
-            {costs.map((p) => (
-              <li key={p.id}>
-                <div className="item-main">
-                  <div>
-                    <strong>{p.name}</strong> {rand(p.amount)}
-                    {p.done && <Badge tone="success">Done</Badge>}
-                  </div>
-                  <div className="muted small">
-                    {monthName(p.month)}
-                    {p.saveFrom && ` · saving from ${monthName(p.saveFrom)}`}
-                  </div>
-                </div>
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${p.name}`} onClick={() => edit({ what: 'cost', profileId: child.id, planned: p })} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+          <Card
+            title="School costs"
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'cost', profileId: child.id })}>
+                Plan a school cost
+              </Button>
+            }
+          >
+            {costs.length === 0 ? (
+              <p className="muted small">Camp, tours, uniform, stationery, photos, the concert costume: plan each for its month and save towards it, so it is already in the budget.</p>
+            ) : (
+              <ul className="item-list">
+                {costs.map((p) => (
+                  <li key={p.id}>
+                    <div className="item-main">
+                      <div>
+                        <strong>{p.name}</strong> {rand(p.amount)}
+                        {p.done && <Badge tone="success">Done</Badge>}
+                      </div>
+                      <div className="muted small">
+                        {monthName(p.month)}
+                        {p.saveFrom && ` · saving from ${monthName(p.saveFrom)}`}
+                      </div>
+                    </div>
+                    <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${p.name}`} onClick={() => edit({ what: 'cost', profileId: child.id, planned: p })} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-      <Card
-        title={
-          <>
-            <BookOpen size={18} aria-hidden /> Homework, projects and tests
-          </>
-        }
-        actions={
-          <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'homework', profileId: child.id })}>
-            Add
-          </Button>
-        }
-      >
-        {homework.filter((h) => !h.done).length === 0 && <p className="muted small">For when they are older: homework (reminded the day before), projects and tests (a week and a day before).</p>}
-        <ul className="item-list">
-          {homework
-            .filter((h) => !h.done)
-            .map((h) => (
-              <li key={h.id}>
-                <input type="checkbox" aria-label={`Done: ${h.what}`} checked={h.done} onChange={() => void homeworkDone.run(h)} />
-                <div className="item-main">
-                  <div>
-                    {h.type !== 'homework' && <Badge tone={h.type === 'test' ? 'warning' : 'accent'}>{h.type === 'test' ? 'Test' : 'Project'}</Badge>} {h.subject && <strong>{h.subject}: </strong>}
-                    {h.what}
-                  </div>
-                  <div className={`small ${h.due < t ? 'field-error' : 'muted'}`}>
-                    {shortDate(h.due, t)} ({relative(t, h.due)}){h.notes && ` · ${h.notes}`}
-                  </div>
-                </div>
-                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${h.what}`} onClick={() => edit({ what: 'homework', profileId: child.id, homework: h })} />
-              </li>
-            ))}
-        </ul>
-        {homeworkDone.error && <Banner kind="error">{homeworkDone.error}</Banner>}
-      </Card>
+          <Card
+            title={
+              <>
+                <Users size={18} aria-hidden /> School contacts
+              </>
+            }
+            actions={
+              <Button variant="ghost" icon={<Plus size={16} aria-hidden />} onClick={() => edit({ what: 'contact', profileId: child.id })}>
+                Add a contact
+              </Button>
+            }
+          >
+            {contacts.length === 0 && <p className="muted small">The teacher, the office, aftercare, coaches and the lift club, from Contacts (add them there first).</p>}
+            <ul className="item-list">
+              {contacts.map((c) => {
+                const person = contactOf(c.contactId)
+                const phone = person?.phones[0]?.number
+                return (
+                  <li key={c.id}>
+                    <div className="item-main">
+                      <div>
+                        <strong>{person?.name ?? 'Removed contact'}</strong> <span className="muted small">{ROLES.find(([r]) => r === c.role)?.[1]}</span>
+                        {c.profileId === null && <Badge>All children</Badge>}
+                      </div>
+                      {(c.note || person?.emails[0]) && <div className="muted small">{[c.note, person?.emails[0]].filter(Boolean).join(' · ')}</div>}
+                    </div>
+                    {phone && (
+                      <a className="btn btn-ghost" href={tel(phone)} aria-label={`Call ${person?.name}`}>
+                        <Phone size={16} aria-hidden />
+                        <span>{phone}</span>
+                      </a>
+                    )}
+                    <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${person?.name ?? 'contact'}`} onClick={() => edit({ what: 'contact', profileId: child.id, contact: c })} />
+                  </li>
+                )
+              })}
+            </ul>
+          </Card>
 
-      <TimetableCard timetable={timetable} today={t} onEdit={() => edit({ what: 'timetable', profileId: child.id, timetable })} />
-
-      <Card title="Documents">
-        <p className="muted small">Reports, letters and forms, in {child.displayName}’s folder inside the School folder in Files (parents only).</p>
-        <div className="row">
-          <Button variant="secondary" icon={<FolderOpen size={16} aria-hidden />} busy={openFolder.busy} onClick={() => void openFolder.run()}>
-            Open {child.displayName}’s folder
-          </Button>
-        </div>
-        {openFolder.error && <Banner kind="error">{openFolder.error}</Banner>}
-      </Card>
+          <Card title="Documents">
+            <p className="muted small">Reports, letters and forms, in {child.displayName}’s folder inside the School folder in Files (parents only).</p>
+            <div className="row">
+              <Button variant="secondary" icon={<FolderOpen size={16} aria-hidden />} busy={openFolder.busy} onClick={() => void openFolder.run()}>
+                Open {child.displayName}’s folder
+              </Button>
+            </div>
+            {openFolder.error && <Banner kind="error">{openFolder.error}</Banner>}
+          </Card>
+        </>
+      )}
     </div>
   )
 }
@@ -793,9 +831,9 @@ async function saveItem(ctx: HubContext, plural: string, profileId: string | nul
   return (await api.post<{ item: { id: string } }>(`/api/school/${plural}`, { profileId, item })).item
 }
 
-function useRemove(ctx: HubContext, plural: string, existing: { id: string } | undefined, question: string, onClose: (c?: boolean) => void, before?: () => Promise<void>) {
+function useRemove(ctx: HubContext, plural: string, existing: { id: string } | undefined, [title, text]: [string, string], onClose: (c?: boolean) => void, before?: () => Promise<void>) {
   return useAction(async () => {
-    if (!existing || !window.confirm(question)) return
+    if (!existing || !(await confirmAction(title, text))) return
     await before?.()
     await ctx.platform.api.del(`/api/school/${plural}/${existing.id}`)
     onClose(true)
@@ -836,7 +874,7 @@ function YearDialog({ ctx, extras, profileId, year, onClose }: { ctx: HubContext
     await saveItem(ctx, 'years', profileId, { ...f, year: Number(f.year), feesBillId: f.feesBillId || null, terms: terms.filter((x) => x.start && x.end) }, year)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'years', year, 'Delete this school year?', onClose)
+  const remove = useRemove(ctx, 'years', year, ['Delete this school year?', 'Its terms go too. Reminders, forms and lists are kept. This cannot be undone.'], onClose)
   return (
     <Dialog open title={year ? 'Edit the school year' : 'A school year'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -898,7 +936,7 @@ function ContactDialog({ ctx, extras, profileId, contact, onClose }: { ctx: HubC
     await saveItem(ctx, 'contacts', everyone ? null : profileId, { contactId, role, note }, contact)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'contacts', contact, 'Remove this school contact? They stay in Contacts.', onClose)
+  const remove = useRemove(ctx, 'contacts', contact, ['Remove this school contact?', 'They stay in Contacts.'], onClose)
   return (
     <Dialog open title={contact ? 'Edit the school contact' : 'Add a school contact'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -994,7 +1032,7 @@ function ActivityDialog({ ctx, extras, child, activity, terms, onClose }: { ctx:
     await saveItem(ctx, 'activities', child.id, { ...base, eventIds }, activity)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'activities', activity, `Delete ${activity?.name}? Its calendar events go too.`, onClose, async () => {
+  const remove = useRemove(ctx, 'activities', activity, [`Delete ${activity?.name}?`, 'Its calendar events go too.'], onClose, async () => {
     for (const id of activity?.eventIds ?? []) await ctx.platform.api.del(`/api/calendar/events/${id}`).catch(() => undefined)
   })
   return (
@@ -1153,7 +1191,7 @@ function ReminderDialog({ ctx, extras, profileId, reminder, onClose }: { ctx: Hu
     await saveItem(ctx, 'reminders', everyone ? null : profileId, { ...f, leads, done: reminder?.done ?? false }, reminder)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'reminders', reminder, 'Delete this reminder?', onClose)
+  const remove = useRemove(ctx, 'reminders', reminder, ['Delete this reminder?', 'This cannot be undone.'], onClose)
   const index = REMIND.findIndex(([, l]) => JSON.stringify(l) === JSON.stringify(leads))
   return (
     <Dialog open title={reminder ? 'Edit the reminder' : 'Add a school reminder'} onClose={() => onClose()}>
@@ -1333,7 +1371,7 @@ function FormDialog({ ctx, extras, profileId, form, onClose }: { ctx: HubContext
     await saveItem(ctx, 'forms', profileId, { ...f, amount: c, documents, doneOn: f.done ? (form?.doneOn ?? extras.today) : null }, form)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'forms', form, 'Delete this form? Its documents stay in the School folder.', onClose)
+  const remove = useRemove(ctx, 'forms', form, ['Delete this form?', 'Its documents stay in the School folder.'], onClose)
   return (
     <Dialog open title={form ? 'Edit the form' : 'Add a form or permission slip'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -1391,7 +1429,7 @@ function ListDialog({ ctx, extras, profileId, list, type, onClose }: { ctx: HubC
     await saveItem(ctx, 'lists', profileId, { ...f, year: Number(f.year), items: clean }, list)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'lists', list, `Delete ${list?.name}?`, onClose)
+  const remove = useRemove(ctx, 'lists', list, [`Delete ${list?.name}?`, 'Everything on the list goes too. This cannot be undone.'], onClose)
   return (
     <Dialog open title={list ? `Edit ${list.name}` : 'Add a list'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -1528,7 +1566,7 @@ function TimetableDialog({ ctx, extras, profileId, timetable, onClose }: { ctx: 
     await saveItem(ctx, 'timetables', profileId, { year: Number(year), lessons: lessons.filter((l) => l.subject.trim()) }, timetable)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'timetables', timetable, 'Delete the timetable?', onClose)
+  const remove = useRemove(ctx, 'timetables', timetable, ['Delete the timetable?', 'This cannot be undone.'], onClose)
   return (
     <Dialog open title="Timetable" onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -1577,7 +1615,7 @@ function HomeworkDialog({ ctx, extras, profileId, homework, onClose }: { ctx: Hu
     await saveItem(ctx, 'homework', profileId, f, homework)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'homework', homework, 'Delete this?', onClose)
+  const remove = useRemove(ctx, 'homework', homework, [`Delete “${homework?.what}”?`, 'This cannot be undone.'], onClose)
   return (
     <Dialog open title={homework ? 'Edit' : 'Add homework, a project or a test'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>

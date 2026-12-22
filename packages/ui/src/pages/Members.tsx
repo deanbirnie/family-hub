@@ -5,6 +5,7 @@ import { CopyButton } from '../auth/screens.tsx'
 import { formatDate, initials } from '../format.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 interface Member {
   id: string
@@ -216,7 +217,7 @@ function ManageDialog({ ctx, member, onClose }: { ctx: HubContext; member: Membe
     setDone(message)
   })
   const reset = useAction(async () => {
-    if (!window.confirm(`Reset two-factor sign-in for ${member.displayName}? They will be signed out everywhere, their phones removed, and they set it up again at their next sign-in.`)) return
+    if (!(await confirmAction(`Reset two-factor sign-in for ${member.displayName}?`, 'They are signed out everywhere, their phones are removed, and they set it up again at their next sign-in.', 'Reset it'))) return
     await api.post(`/api/members/${member.id}/reset-two-factor`)
     setDone(`Two-factor sign-in reset. ${member.displayName} sets it up again at the next sign-in.`)
   })

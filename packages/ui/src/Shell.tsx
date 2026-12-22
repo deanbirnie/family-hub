@@ -2,11 +2,12 @@
  * The signed-in hub: a sidebar on wide screens, a bottom bar on phones, and
  * the page for the current path.
  */
-import { Download, Home, LogOut, Settings as SettingsIcon, Users } from 'lucide-react'
+import { Download, Home, LogOut, MoreHorizontal, Settings as SettingsIcon, Siren, Users } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { SessionInfo, User } from './api.ts'
+import { ConfirmHost } from './confirm.tsx'
 import { initials } from './format.ts'
-import { MODULES } from './modules.ts'
+import { barModules, MODULES } from './modules.ts'
 import { ComingSoon } from './pages/ComingSoon.tsx'
 import { FilesPage } from './pages/Files.tsx'
 import { QuickInfoPage } from './pages/QuickInfo.tsx'
@@ -27,7 +28,7 @@ import { SettingsPage } from './pages/Settings.tsx'
 import type { Platform, Updates } from './platform.ts'
 import { href, navigate, usePath } from './router.ts'
 import { vault } from './vault/store.ts'
-import { Banner, Button } from './ui.tsx'
+import { Banner, Button, Dialog } from './ui.tsx'
 import { refreshPush, turnOff } from './notify/push.ts'
 
 export interface HubContext {
@@ -139,6 +140,19 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
   const ctx: HubContext = { platform, user, familyName, setFamilyName, setUser, signOut, serverKeySaved, setServerKeySaved }
   const ready = MODULES.filter((m) => m.status !== 'planned' && (!m.parentsOnly || user.role === 'admin'))
 
+  // The phone's bottom bar, and everything that is not in it, for "More".
+  const barIds = barModules(user.role === 'admin')
+  const bar = barIds.flatMap((id) => ready.filter((m) => m.id === id))
+  const rest = [
+    ...ready.filter((m) => !barIds.includes(m.id)).map((m) => ({ to: m.path, label: m.name, icon: <m.icon size={20} aria-hidden /> })),
+    { to: '/family', label: 'Family', icon: <Users size={20} aria-hidden /> },
+    ...(user.role === 'admin' ? [{ to: '/emergency', label: 'In case of emergency', icon: <Siren size={20} aria-hidden /> }] : []),
+    { to: '/settings', label: 'Settings', icon: <SettingsIcon size={20} aria-hidden /> },
+  ]
+  const inMore = path !== '/' && !bar.some((m) => path === m.path || path.startsWith(`${m.path}/`))
+  const [more, setMore] = useState(false)
+  useEffect(() => setMore(false), [path])
+
   let page: ReactNode
   const module = MODULES.find((m) => path === m.path || path.startsWith(`${m.path}/`))
   if (path === '/') page = <HomePage ctx={ctx} />
@@ -155,7 +169,7 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
   else if (path === '/health' || path.startsWith('/health/episodes/')) page = <HealthPage ctx={ctx} episodeId={path.startsWith('/health/episodes/') ? decodeURIComponent(path.slice('/health/episodes/'.length)) : null} />
   else if (module) page = <ComingSoon module={module} />
   else if (path === '/family') page = <MembersPage ctx={ctx} />
-  else if (path === '/settings') page = <SettingsPage ctx={ctx} />
+  else if (path === '/settings' || path.startsWith('/settings/')) page = <SettingsPage ctx={ctx} section={path.slice('/settings/'.length)} />
   else
     page = (
       <div className="empty">
@@ -217,19 +231,19 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
             <Banner kind="info">
               <div className="row-between">
                 <span>Family Hub {update.version} is ready to install.</span>
-                <Button variant="secondary" icon={<Download size={16} aria-hidden />} onClick={() => navigate('/settings')}>
+                <Button variant="secondary" icon={<Download size={16} aria-hidden />} onClick={() => navigate('/settings/app')}>
                   See what’s new
                 </Button>
               </div>
             </Banner>
           )}
-          {serverKeySaved === false && path !== '/settings' && (
+          {serverKeySaved === false && path !== '/settings/security' && (
             <Banner kind="warning">
               <div className="row-between">
                 <span>
                   <strong>Save the server key to your password manager.</strong> Without it, a backup of Family Hub cannot be restored.
                 </span>
-                <Button variant="secondary" onClick={() => navigate('/settings')}>
+                <Button variant="secondary" onClick={() => navigate('/settings/security')}>
                   Save it now
                 </Button>
               </div>
@@ -247,8 +261,8 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
           {lowCodes !== null && (
             <Banner kind="warning" onClose={() => setLowCodes(null)}>
               You have {lowCodes} recovery code{lowCodes === 1 ? '' : 's'} left. Make new ones in{' '}
-              <a href={href('/settings')} onClick={(e) => (e.preventDefault(), navigate('/settings'))}>
-                Settings
+              <a href={href('/settings/security')} onClick={(e) => (e.preventDefault(), navigate('/settings/security'))}>
+                Settings, Security
               </a>
               .
             </Banner>
@@ -259,12 +273,24 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
 
       <nav className="bottom-nav" aria-label="Main">
         <NavLink to="/" path={path} icon={<Home size={20} aria-hidden />} label="Home" />
-        {ready.slice(0, 2).map((m) => (
+        {bar.map((m) => (
           <NavLink key={m.id} to={m.path} path={path} icon={<m.icon size={20} aria-hidden />} label={m.name} />
         ))}
-        <NavLink to="/family" path={path} icon={<Users size={20} aria-hidden />} label="Family" />
-        <NavLink to="/settings" path={path} icon={<SettingsIcon size={20} aria-hidden />} label="Settings" />
+        <button className={`nav-link ${inMore ? 'active' : ''}`} aria-haspopup="dialog" aria-expanded={more} aria-current={inMore ? 'true' : undefined} onClick={() => setMore(true)}>
+          <MoreHorizontal size={20} aria-hidden />
+          <span>More</span>
+        </button>
       </nav>
+      {more && (
+        <Dialog open title="More" className="sheet" onClose={() => setMore(false)}>
+          <nav className="sheet-links" aria-label="More">
+            {rest.map((m) => (
+              <NavLink key={m.to} to={m.to} path={path} icon={m.icon} label={m.label} />
+            ))}
+          </nav>
+        </Dialog>
+      )}
+      <ConfirmHost />
     </div>
   )
 }

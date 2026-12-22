@@ -15,6 +15,7 @@ import { amountText, parseRand, rand, relative, shortDate } from '../money/model
 import { navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Dialog, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 type Status = 'idea' | 'bought' | 'wrapped' | 'given'
 interface Gift {
@@ -369,7 +370,7 @@ function GiftDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!gift || !window.confirm(`Delete “${gift.idea}”?`)) return
+    if (!gift || !(await confirmAction(`Delete “${gift.idea}”?`, 'It goes from the gift planner and the person’s contact. This cannot be undone.'))) return
     await api.del(`/api/contacts/gifts/${gift.id}`)
     onClose(true)
   })

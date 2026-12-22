@@ -1,5 +1,8 @@
 /** The family calendar's data, as the server sends it, and date helpers for the views. */
 
+
+import { dateText, monthText, type DateStyle } from '../format.ts'
+
 export const FAMILY = 'family'
 
 export interface Person {
@@ -99,16 +102,16 @@ export const startOfMonth = (day: string) => `${day.slice(0, 8)}01`
 export const dayOf = (v: string) => v.slice(0, 10)
 export const timeOf = (v: string) => (v.length > 10 ? v.slice(11, 16) : '')
 
-export const formatDay = (day: string, opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) =>
-  toDate(day).toLocaleDateString(undefined, opts)
-export const formatMonth = (day: string) => toDate(day).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+/** "Tuesday 22 December", with the year when it is not this year. */
+export const formatDay = (day: string, style: DateStyle = { weekday: 'long', month: 'long' }) => dateText(day, style)
+export const formatMonth = monthText
 
 /** "09:30–10:00", "All day", or "Tue 24 Nov 09:30 – Wed 25 Nov 11:00" for several days. */
 export function whenText(o: Pick<Occurrence, 'allDay' | 'start' | 'end'>): string {
   const sameDay = dayOf(o.start) === dayOf(o.end)
-  if (o.allDay) return sameDay ? 'All day' : `${formatDay(dayOf(o.start), { day: 'numeric', month: 'short' })} – ${formatDay(dayOf(o.end), { day: 'numeric', month: 'short' })}`
+  if (o.allDay) return sameDay ? 'All day' : `${formatDay(dayOf(o.start), {})} – ${formatDay(dayOf(o.end), {})}`
   if (sameDay) return o.start === o.end ? timeOf(o.start) : `${timeOf(o.start)}–${timeOf(o.end)}`
-  return `${formatDay(dayOf(o.start), { weekday: 'short', day: 'numeric', month: 'short' })} ${timeOf(o.start)} – ${formatDay(dayOf(o.end), { weekday: 'short', day: 'numeric', month: 'short' })} ${timeOf(o.end)}`
+  return `${formatDay(dayOf(o.start), { weekday: 'short' })} ${timeOf(o.start)} – ${formatDay(dayOf(o.end), { weekday: 'short' })} ${timeOf(o.end)}`
 }
 
 /** Whether an occurrence is on a given day (multi-day events show on each). */
@@ -121,7 +124,7 @@ export function repeatText(r: Repeat | null): string {
   let s = r.interval > 1 ? `Every ${r.interval} ${unit}s` : `Every ${unit}`
   if (r.freq === 'weekly' && r.byDay?.length) s += ` on ${r.byDay.map((d) => WEEKDAY_SHORT[WEEKDAYS.indexOf(d)]).join(', ')}`
   if (r.freq === 'monthly' && r.monthlyBy === 'weekday') s += ' (same weekday)'
-  if (r.until) s += `, until ${formatDay(r.until, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  if (r.until) s += `, until ${formatDay(r.until, {})}`
   else if (r.count) s += `, ${r.count} times`
   return s
 }

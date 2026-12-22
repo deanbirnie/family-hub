@@ -3,7 +3,7 @@
  * growth with charts, regular check-ups, and appointments (with the family
  * calendar and "How did it go?").
  */
-import { BellRing, CalendarClock, Plus, Ruler, Stethoscope, Syringe } from 'lucide-react'
+import { BellRing, CalendarClock, Pencil, Plus, Ruler, Stethoscope, Syringe } from 'lucide-react'
 import { useState } from 'react'
 import type { Contact } from '../pages/Contacts.tsx'
 import type { HubContext } from '../Shell.tsx'
@@ -12,6 +12,7 @@ import { vault } from '../vault/store.ts'
 import { encryptHealth, optionLabel, VACCINE_STATUSES, type HealthContent, type StoredHealthRecord } from './model.ts'
 import { healthReminders } from './reminders.ts'
 import { dueDate, SA_SCHEDULE, scheduleApplies } from './vaccines.ts'
+import { dateText } from '../format.ts'
 
 type Rec = StoredHealthRecord & { content: HealthContent }
 
@@ -52,7 +53,7 @@ export function ComingUpHealth({ records, birthDate }: { records: Rec[]; birthDa
             <div className="item-main">
               <div>{r.title}</div>
               <div className="muted small">
-                {r.date}, {when(r.date)}
+                {dateText(r.date)}, {when(r.date)}
               </div>
             </div>
           </li>
@@ -98,12 +99,12 @@ export function Vaccinations({ records, birthDate, opener }: { records: Rec[]; b
                     <span>{dose.name}</span>
                     <span>
                       {status === 'due' && <Badge>Due {when(due)}</Badge>}
-                      {status === 'overdue' && <Badge tone="warning">Overdue ({due})</Badge>}
+                      {status === 'overdue' && <Badge tone="warning">Overdue ({dateText(due)})</Badge>}
                       {status !== 'due' && status !== 'overdue' && (
                         <Badge tone={STATUS_TONE[status] ?? 'neutral'}>
                           {optionLabel(VACCINE_STATUSES, status).replace(/ \(.*\)$/, '')}
-                          {status === 'given' && f.date ? ` ${f.date}` : ''}
-                          {(status === 'planned' || status === 'missed') && f.due ? ` · ${f.due}` : ''}
+                          {status === 'given' && f.date ? ` ${dateText(f.date)}` : ''}
+                          {(status === 'planned' || status === 'missed') && f.due ? ` · ${dateText(f.due)}` : ''}
                         </Badge>
                       )}
                     </span>
@@ -123,7 +124,7 @@ export function Vaccinations({ records, birthDate, opener }: { records: Rec[]; b
             {extras.map((v) => (
               <li key={v.id}>
                 <button className="vaccine-row" onClick={() => opener.open('vaccine', v)} aria-label={`Edit ${v.content.fields.name}`}>
-                  <span className="vaccine-when muted small">{v.content.fields.date || v.content.fields.due || ''}</span>
+                  <span className="vaccine-when muted small">{dateText(v.content.fields.date || v.content.fields.due)}</span>
                   <span>{v.content.fields.name}</span>
                   <Badge tone={STATUS_TONE[v.content.fields.status ?? ''] ?? 'neutral'}>{optionLabel(VACCINE_STATUSES, v.content.fields.status ?? 'given').replace(/ \(.*\)$/, '')}</Badge>
                 </button>
@@ -136,11 +137,23 @@ export function Vaccinations({ records, birthDate, opener }: { records: Rec[]; b
   )
 }
 
-/** A small line chart of one measure over time (one series: no legend; the title names it). */
-/** A single-series line over time. Points are dates, or dates and times ("2026-11-20T14:30"). */
-export function TrendChart({ title, unit, points, label = (d) => d.slice(0, 7) }: { title: string; unit: string; points: { date: string; value: number }[]; label?: (date: string) => string }) {
+/** One reading as a number; from two, a single-series line over time. Points are dates, or dates and times ("2026-11-20T14:30"). */
+export function TrendChart({ title, unit, points, label = (d) => dateText(d) }: { title: string; unit: string; points: { date: string; value: number }[]; label?: (date: string) => string }) {
   const [hover, setHover] = useState<number | null>(null)
   if (points.length === 0) return null
+  // One reading is a number, not a line.
+  if (points.length === 1)
+    return (
+      <div className="trend-single">
+        <span className="small">
+          <strong>{title}</strong>
+        </span>
+        <span className="trend-value">
+          {points[0]!.value} {unit}
+        </span>
+        <span className="muted small">{dateText(points[0]!.date, { time: true })}</span>
+      </div>
+    )
   const W = 320
   const H = 140
   const pad = { l: 36, r: 12, t: 12, b: 22 }
@@ -166,7 +179,7 @@ export function TrendChart({ title, unit, points, label = (d) => d.slice(0, 7) }
         {h && (
           <span className="trend-readout">
             {' '}
-            · {h.date.replace('T', ' ')}: <strong>{h.value}</strong> {unit}
+            · {dateText(h.date, { time: true })}: <strong>{h.value}</strong> {unit}
           </span>
         )}
       </figcaption>
@@ -182,14 +195,12 @@ export function TrendChart({ title, unit, points, label = (d) => d.slice(0, 7) }
         <text x={pad.l} y={H - 6} className="trend-tick">
           {label(points[0]!.date)}
         </text>
-        {points.length > 1 && (
-          <text x={W - pad.r} y={H - 6} textAnchor="end" className="trend-tick">
-            {label(points[points.length - 1]!.date)}
-          </text>
-        )}
-        {points.length > 1 && <path d={path} className="trend-line" />}
+        <text x={W - pad.r} y={H - 6} textAnchor="end" className="trend-tick">
+          {label(points[points.length - 1]!.date)}
+        </text>
+        <path d={path} className="trend-line" />
         {points.map((p, i) => (
-          <g key={p.date + i} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={0} aria-label={`${p.date.replace('T', ' ')}: ${p.value} ${unit}`}>
+          <g key={p.date + i} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={0} aria-label={`${dateText(p.date, { time: true })}: ${p.value} ${unit}`}>
             <circle cx={x(times[i]!)} cy={y(p.value)} r={12} className="trend-hit" />
             <circle cx={x(times[i]!)} cy={y(p.value)} r={hover === i ? 5 : 4} className="trend-dot" />
           </g>
@@ -239,14 +250,12 @@ export function Growth({ records, opener }: { records: Rec[]; opener: Opener }) 
               <tbody>
                 {[...rows].reverse().map((r) => (
                   <tr key={r.id}>
-                    <td>{r.content.fields.date}</td>
+                    <td>{dateText(r.content.fields.date)}</td>
                     <td>{r.content.fields.height ?? ''}</td>
                     <td>{r.content.fields.weight ?? ''}</td>
                     <td>{r.content.fields.head ?? ''}</td>
                     <td>
-                      <button className="link small" onClick={() => opener.open('growth', r)} aria-label={`Edit the measurement of ${r.content.fields.date}`}>
-                        Edit
-                      </button>
+                      <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the measurement of ${dateText(r.content.fields.date)}`} onClick={() => opener.open('growth', r)} />
                     </td>
                   </tr>
                 ))}
@@ -282,14 +291,12 @@ export function Checkups({ records, contacts, opener }: { records: Rec[]; contac
                   <strong>{f.what}</strong>
                   {f.providerId && <span className="muted small"> · {contacts.find((c) => c.id === f.providerId)?.name ?? ''}</span>}
                 </div>
-                <div className="muted small">{f.last ? `Last ${f.last}` : 'Not done yet'}{next ? ` · next ${next} (${when(next)})` : ''}</div>
+                <div className="muted small">{f.last ? `Last ${dateText(f.last)}` : 'Not done yet'}{next ? ` · next ${dateText(next)} (${when(next)})` : ''}</div>
               </div>
               <Button variant="ghost" onClick={() => opener.open('checkup', r, { ...f, last: today() })}>
                 Done today
               </Button>
-              <Button variant="ghost" onClick={() => opener.open('checkup', r)} aria-label={`Edit ${f.what}`}>
-                Edit
-              </Button>
+              <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit ${f.what}`} onClick={() => opener.open('checkup', r)} />
             </li>
           )
         })}
@@ -322,7 +329,7 @@ export function Appointments({ ctx, person, records, contacts, opener, onChanged
                 <strong>{r.content.fields.reason || 'Appointment'}</strong> <span className="muted small">{who(r.content.fields.providerId)}</span>
               </div>
               <div className="muted small">
-                {r.content.fields.date} {r.content.fields.time}
+                {dateText(r.content.fields.date)} {r.content.fields.time}
               </div>
             </div>
             <Button onClick={() => setReviewing(r)}>How did it go?</Button>
@@ -335,13 +342,11 @@ export function Appointments({ ctx, person, records, contacts, opener, onChanged
                 <strong>{r.content.fields.reason || 'Appointment'}</strong> <span className="muted small">{who(r.content.fields.providerId)}</span>
               </div>
               <div className="muted small">
-                {r.content.fields.date} {r.content.fields.time} · {when(r.content.fields.date!)}
+                {dateText(r.content.fields.date)} {r.content.fields.time} · {when(r.content.fields.date!)}
                 {r.content.fields.calendar === 'none' ? ' · not on the calendar' : ' · on the calendar'}
               </div>
             </div>
-            <Button variant="ghost" onClick={() => opener.open('appointment', r)} aria-label={`Edit the appointment on ${r.content.fields.date}`}>
-              Edit
-            </Button>
+            <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the appointment on ${dateText(r.content.fields.date)}`} onClick={() => opener.open('appointment', r)} />
           </li>
         ))}
       </ul>
@@ -385,7 +390,7 @@ function HowDidItGo({ ctx, person, appointment, onClose }: { ctx: HubContext; pe
     <Dialog open title={`How did it go? · ${person.displayName}`} onClose={() => onClose(false)}>
       <div className="stack">
         <p>
-          {f.reason || 'Appointment'} on {f.date}. What was found, said or prescribed goes into the history.
+          {f.reason || 'Appointment'} on {dateText(f.date)}. What was found, said or prescribed goes into the history.
         </p>
         <textarea className="textarea" rows={4} aria-label="What happened" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Ear infection; antibiotics for 7 days; come back if not better by Friday" />
         {save.error && <Banner kind="error">{save.error}</Banner>}
