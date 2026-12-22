@@ -201,6 +201,21 @@ Agreed design; details in docs/ROADMAP.md, "Phase 2 → Design (agreed)".
   generic text only. Reminder records (what, whose, when) are readable by the
   server so it can send them; the underlying numbers are not.
 
+## Reports to the owner
+
+- Anyone signed in can send a report; only the account named in
+  `FAMILY_HUB_REPORTS_TO` can read or handle them. It is server
+  configuration, so another parent cannot change it in the app. It follows
+  the **username**, so keep that account in use.
+- Reports are sealed with the server key. Their technical details hold no
+  IDs, page text or vault contents, and the server filters them again.
+- GitHub issues are public. The server sends only text the owner has saved
+  and seen in full, refuses it while anything that looks private is
+  unconfirmed, and contacts GitHub only when the owner presses the button.
+- The GitHub token can only reach one repository's issues. It is never in
+  the database, a backup, the logs or an answer to the app. If it leaks,
+  delete it on GitHub: the hub then falls back to GitHub's own page.
+
 ## Reporting a problem
 
 Open a private security advisory on the GitHub repository rather than an issue.

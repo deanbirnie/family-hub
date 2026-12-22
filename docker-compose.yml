@@ -38,6 +38,13 @@ services:
       FAMILY_HUB_SMTP_USER: "${FAMILY_HUB_SMTP_USER:-}"
       FAMILY_HUB_SMTP_PASSWORD: "${FAMILY_HUB_SMTP_PASSWORD:-}"
       FAMILY_HUB_SMTP_FROM: "${FAMILY_HUB_SMTP_FROM:-}"
+      # The Report button: the hub username of the one person who receives
+      # reports. Empty: no Report button. The token (optional) lets that
+      # person turn a report into a GitHub issue. Both go in the .env file;
+      # see steps 38 and 39 of docs/OWNER-STEPS.md.
+      FAMILY_HUB_REPORTS_TO: "${FAMILY_HUB_REPORTS_TO:-}"
+      FAMILY_HUB_GITHUB_TOKEN: "${FAMILY_HUB_GITHUB_TOKEN:-}"
+      FAMILY_HUB_GITHUB_REPO: "${FAMILY_HUB_GITHUB_REPO:-}"
     volumes:
       # The database and the family's documents. Back this up.
       - family-hub-data:/data
