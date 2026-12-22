@@ -1524,19 +1524,11 @@ progress {
     display: inline-flex;
   }
 
+  /* The description gets the full width, with the page's buttons under it. */
   .page-header {
-    align-items: center;
-    flex-wrap: nowrap;
-  }
-
-  .page-header > div:first-child {
-    min-width: 0;
-  }
-
-  .page-header .page-actions {
-    flex: none;
-    max-width: 60%;
-    justify-content: flex-end;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
   }
 
   .module-grid {
@@ -1641,7 +1633,7 @@ progress {
 .dialog:has(.document-preview) { width: min(900px, calc(100vw - 24px)); max-width: 900px; }
 .document-image { max-width: 100%; max-height: 65vh; object-fit: contain; }
 .pdf-page { width: 100%; height: auto; background: white; }
-@media (max-width: 600px) { .document-list li { flex-wrap: wrap; } .document-main { min-width: 60%; } }
+@media (max-width: 600px) { .document-list li { gap: 8px; } }
 
 .unlock {
   display: flex;
@@ -2992,6 +2984,21 @@ progress {
 
   .phone-only {
     display: inline-flex;
+  }
+
+  /* The icon says it: the label stays for screen readers (aria-label). */
+  .btn-compact {
+    min-width: 44px;
+    padding-inline: 10px;
+  }
+
+  .btn-compact > span {
+    display: none;
+  }
+
+  /* When a row wraps, its edit button stays at the right-hand end. */
+  .item-list li > .btn-icon:last-child {
+    margin-left: auto;
   }
 
   /* The whole square opens the day. */

@@ -656,7 +656,7 @@ function ChildSchool({ ctx, data, extras, dates, child, edit, reload }: { ctx: H
             {year && (
               <>
                 <p>
-                  <strong>{child.displayName}</strong> · {year.grade || 'class not set'} · {year.year}
+                  <strong>{child.displayName}</strong> · {year.grade || 'class not set'} · {year.year}{' '}
                   {term && <Badge tone="accent">{term.name} now</Badge>}
                 </p>
                 {year.terms.length > 0 && (

@@ -121,7 +121,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   // 401s while signed out (and for the deliberately wrong password) are expected.
   page.on('console', (m) => m.type() === 'error' && !/status of 401/.test(m.text()) && errors.push(m.text()))
-  const shot = async (p, name) => shots && p.screenshot({ path: join(out, `${name}.png`), fullPage: true })
+  const shot = async (p, name) => shots && p.screenshot({ path: join(out, `${name}.png`), fullPage: true, animations: 'disabled' })
   /** The page as it is now fits a phone: nothing scrolls sideways at 390 or 320 wide. */
   const fits = async (p, name) => {
     const size = p.viewportSize()
@@ -1247,6 +1247,22 @@ try {
   await shot(phone, '09-phone-menu')
   await phone.keyboard.press('Escape')
   await phone.getByRole('menuitem', { name: 'Groups' }).waitFor({ state: 'detached' })
+  // A long form keeps Save in view, and deleting asks in the hub's own dialog, which Cancel leaves untouched.
+  const inView = async (l) => {
+    const box = await l.boundingBox()
+    return !!box && box.y >= 0 && box.y + box.height <= 844
+  }
+  await phone.getByRole('button', { name: 'Edit Gran Tester' }).click()
+  const editor = phone.getByRole('dialog', { name: /Gran Tester|contact/i })
+  if (!(await inView(editor.getByRole('button', { name: 'Save', exact: true })))) throw new Error('Save is out of view in a long form')
+  await shot(phone, '09-phone-dialog')
+  await editor.getByRole('button', { name: 'Delete', exact: true }).click()
+  await phone.locator('.dialog-confirm').getByRole('button', { name: 'Delete' }).waitFor()
+  await shot(phone, '09-phone-confirm')
+  await phone.locator('.dialog-confirm').getByRole('button', { name: 'Cancel' }).click()
+  await phone.locator('.dialog-confirm').waitFor({ state: 'detached' })
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await phone.getByRole('button', { name: 'Edit Gran Tester' }).waitFor()
   // A month on a phone: tapping a day lists its events below.
   await phone.goto(`${base}/calendar`)
   await phone.getByRole('button', { name: 'Everyone' }).click()
@@ -1254,6 +1270,11 @@ try {
   await phone.locator('.cal-day', { has: phone.locator('.cal-mark') }).first().click()
   await phone.locator('.cal-daylist .cal-item').first().waitFor()
   await fits(phone, '09-phone-month')
+  if (shots) {
+    await phone.setViewportSize({ width: 1280, height: 860 })
+    await shot(phone, '09-desktop-month')
+    await phone.setViewportSize({ width: 390, height: 844 })
+  }
   // Members have Wishlists in the bar instead of Quick Info, and nothing of the parents' in "More".
   await sam.setViewportSize({ width: 390, height: 844 })
   await sam.goto(base)

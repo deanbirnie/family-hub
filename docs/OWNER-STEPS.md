@@ -105,7 +105,7 @@ On the home server, with Docker:
 
 The vault holds Quick Info, end-to-end encrypted: the server cannot read it.
 
-- [ ] 1. On your phone or in a browser: **Settings → Family vault → Set up
+- [ ] 1. On your phone or in a browser: **Settings → Security → Family vault → Set up
       the family vault**.
 - [ ] 2. It shows the **recovery key** once. Select **Copy**, paste it into a
       new secure note named **Family Hub recovery key**, then tick "I have
@@ -114,8 +114,8 @@ The vault holds Quick Info, end-to-end encrypted: the server cannot read it.
       the vault (Windows Hello, Touch ID, your phone or a security key). On
       the phone, the vault opens with your fingerprint automatically.
 - [ ] 4. **Give your partner access.** On their phone or browser: **Settings
-      → Family vault → Get access from another device**. It shows a code
-      and six words. On your unlocked device: **Settings → Family vault →
+      → Security → Family vault → Get access from another device**. It shows a code
+      and six words. On your unlocked device: **Settings → Security → Family vault →
       Approve a new device**, type the code, check the six words match on
       both screens, and approve.
 - [ ] 5. Repeat 4 for any other browser or phone either of you uses.
@@ -176,7 +176,7 @@ The vault holds Quick Info, end-to-end encrypted: the server cannot read it.
 ## 10. Turn on reminders on the phones (after the phone notifications release is installed)
 
 On each parent's phone, once it has the app version with notifications
-(Settings → App updates):
+(Settings → App):
 
 - [ ] 1. Optional, for instant notifications: install **ntfy** from F-Droid
       or Google Play and open it once. No account or settings are needed;
@@ -469,7 +469,7 @@ so the app password cannot read your own mail.
 
       (Or put the password in a Docker secret and set
       `FAMILY_HUB_SMTP_PASSWORD_FILE` to its path instead.)
-- [ ] 3. **Settings → In case of emergency → Send a test** to your own
+- [ ] 3. **Settings → Family → In case of emergency → Send a test** to your own
       address, and check it arrived (and is not in spam).
 - [ ] 4. Add the trusted parties: at least one **guardian**, and anyone **to
       inform**.
@@ -479,7 +479,7 @@ so the app password cannot read your own mail.
 
 ## 32. The emergency pack (after the 9b pull request is merged and deployed)
 
-- [ ] 1. **Settings → In case of emergency → The pack:** open the vault,
+- [ ] 1. **Settings → Family → In case of emergency → The pack:** open the vault,
       then **Choose the password**. Save it in your password manager (both
       of you need to reach it), then tick that you have and save. The pack
       is made straight away.
@@ -495,7 +495,7 @@ so the app password cannot read your own mail.
 
 ## 33. Releasing the pack (after the 9c pull request is merged and deployed)
 
-- [ ] 1. **Settings → In case of emergency → When the pack is sent:** each
+- [ ] 1. **Settings → Family → In case of emergency → When the pack is sent:** each
       of you adds your own email for warnings, and you choose the waiting
       times together (or keep 3 days, 24 hours, 7 days, 3 days and 3 days).
 - [ ] 2. Make sure each parent's phone has notifications on: a request or
@@ -546,3 +546,17 @@ so the app password cannot read your own mail.
 ## Later steps (added as features land)
 
 - Nothing yet.
+
+## 37. The Back button on a real phone (after the interface refresh is released)
+
+Part of [issue #77](https://github.com/deanbirnie/family-hub/issues/77). The
+browser tests cover the order; only a real phone shows Android's own gesture.
+
+- [ ] 1. Update the app (**More → Settings → App**).
+- [ ] 2. Open a contact, type something, then go **back**: the form closes and
+      Contacts stays open. Do the same with a "⋯" menu and with **More**.
+- [ ] 3. Go **back** from Contacts to Home, then **back** again: the app goes to
+      the background, and opening it after two minutes asks for your
+      fingerprint or face.
+- [ ] 4. On the locked screen, open the **Emergency card** and go **back**: the
+      card closes and the app is still locked.

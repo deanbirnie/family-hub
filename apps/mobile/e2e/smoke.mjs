@@ -106,11 +106,20 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
 
+  /** Every button on the page as it is now is big enough for a finger (44px high). */
+  const touch = async (name) => {
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll('button, .btn, .chip, .nav-link, select, .check-box, label.check')]
+        .filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < 43.5 && !e.matches('button.avatar'))
+        .map((e) => `${e.className || e.tagName}: "${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 30)}" ${Math.round(e.getBoundingClientRect().height)}px`),
+    )
+    if (small.length) throw new Error(`${name}: too small for a finger:\n${small.join('\n')}`)
+  }
   /** Settings is under "More" on a phone, one page per section. */
   const settings = async (section) => {
     await page.locator('.bottom-nav').getByRole('button', { name: 'More' }).click()
     await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Settings', exact: true }).click()
-    await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: section }).click()
+    await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: new RegExp(`^${section}`) }).click()
   }
 
   await page.goto(appOrigin)
@@ -136,9 +145,10 @@ try {
   await page.getByRole('button', { name: 'Turn on fingerprint unlock' }).click()
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
   await shot('02-home')
+  await touch('Home')
 
   // File operations reuse this unlocked session; no extra device challenge.
-  await page.getByRole('link', { name: 'Files', exact: true }).click()
+  await page.locator('.bottom-nav').getByRole('link', { name: 'Files', exact: true }).click()
   await page.getByRole('heading', { name: 'No documents yet' }).waitFor()
   let challenges = 0
   page.on('request', (req) => { if (req.url().endsWith('/api/devices/challenge')) challenges++ })
@@ -147,13 +157,14 @@ try {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Phone.txt', exact: true }).click()])
   if (download.suggestedFilename() !== 'Phone.txt' || challenges !== 0) throw new Error('file access requested an extra unlock or lost its filename')
   await documentChecks(page, shot)
+  await touch('Files')
   if (challenges !== 0) throw new Error('document operations requested an extra device unlock')
 
   // Lock, then unlock with the key again.
   await settings('Security')
   await page.getByText('This phone', { exact: true }).waitFor()
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'You' }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: /^You/ }).click()
   await page.getByRole('button', { name: 'Lock now' }).click()
   await page.getByRole('heading', { name: 'Family Hub is locked' }).waitFor()
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
@@ -172,6 +183,7 @@ try {
   await vaultCard.getByText('Open on this device').waitFor()
   await vaultCard.getByText('This phone', { exact: true }).waitFor()
   await shot('03-vault')
+  await touch('Settings, Security')
   // Locking the app locks the vault; the unlock that opens the app opens it again.
   await settings('You')
   await page.getByRole('button', { name: 'Lock now' }).click()
@@ -181,13 +193,13 @@ try {
 
   // Health on the phone keeps an offline emergency card: updated while the
   // vault is open, opened by fingerprint from the locked screen with no signal.
-  await page.getByRole('link', { name: 'Quick Info', exact: true }).click()
+  await page.locator('.bottom-nav').getByRole('link', { name: 'Quick Info', exact: true }).click()
   await page.getByRole('button', { name: 'Add a person' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Alex/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   // On the phone, Health is on the home page's grid.
-  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await page.locator('.bottom-nav').getByRole('link', { name: 'Home', exact: true }).click()
   await page.locator('a.module-tile', { hasText: 'Health' }).click()
   await page.getByRole('button', { name: 'Add an allergy' }).waitFor()
   await page.waitForFunction(() => !!localStorage.getItem('familyhub.emergencyCard'))
@@ -199,6 +211,35 @@ try {
   await page.getByText('Severe allergies:').waitFor()
   await page.waitForFunction((before) => localStorage.getItem('familyhub.emergencyCard') !== before, cardBefore)
   if ((await page.evaluate(() => localStorage.getItem('familyhub.emergencyCard'))).includes('Peanuts')) throw new Error('the emergency card is stored unencrypted')
+  await touch('Health')
+  for (const path of ['/contacts', '/calendar', '/info', '/school', '/money', '/wishlists', '/settings/notifications']) {
+    await page.evaluate((p) => (window.location.hash = p), path)
+    await page.locator('.content h1').first().waitFor()
+    await page.waitForLoadState('networkidle')
+    await touch(path)
+  }
+  await page.evaluate(() => (window.location.hash = '/'))
+  await page.locator('a.module-tile', { hasText: 'Health' }).click()
+  await page.getByRole('button', { name: 'Add an allergy' }).waitFor()
+  // Android's Back button closes what is on top first, and only then goes back a page.
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('test:back')))
+  await page.getByRole('button', { name: 'Add an allergy' }).click()
+  await page.getByRole('dialog').getByLabel('Allergic to').fill('Dust')
+  await back()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.getByRole('heading', { name: 'Health', level: 1 }).waitFor()
+  await page.locator('.bottom-nav').getByRole('button', { name: 'More' }).click()
+  await page.getByRole('dialog', { name: 'More' }).waitFor()
+  await back()
+  await page.getByRole('dialog', { name: 'More' }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Emergency card' }).click()
+  await page.getByRole('dialog', { name: 'Emergency card' }).waitFor()
+  await back()
+  await page.getByRole('dialog', { name: 'Emergency card' }).waitFor({ state: 'detached' })
+  await page.getByRole('heading', { name: 'Health', level: 1 }).waitFor()
+  await back()
+  await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
+  await page.getByRole('navigation', { name: 'Your hub' }).getByRole('link', { name: 'Health' }).click()
   // In the app: the card opens from Health.
   await page.getByRole('button', { name: 'Emergency card' }).click()
   await page.getByRole('dialog', { name: 'Emergency card' }).getByText('Peanuts', { exact: false }).waitFor()
@@ -219,7 +260,7 @@ try {
   await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex/ }).waitFor()
 
   // SOS: the red screen over everything, the first location sent at once, ended with a reason.
-  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await page.locator('.bottom-nav').getByRole('link', { name: 'Home', exact: true }).click()
   // Set up once: the SOS key (for the lock-screen tile) and what a locked phone keeps.
   await page.getByRole('button', { name: 'Set up SOS on this phone' }).click()
   await page.getByText(/SOS is set up on this phone/).waitFor()
@@ -230,6 +271,9 @@ try {
   await sos.getByText(/Severe allergies: Peanuts/).waitFor()
   await sos.getByText(/last sent just now/).waitFor()
   await shot('05-sos')
+  // Back never takes the SOS off the screen.
+  await back()
+  await sos.getByText('Your family has been alerted.').waitFor()
   await sos.getByRole('button', { name: 'End the SOS' }).click()
   await sos.getByRole('button', { name: 'Whoops: sent by mistake' }).click()
   await sos.waitFor({ state: 'detached' })

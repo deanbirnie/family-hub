@@ -169,7 +169,7 @@ function PersonCard({
   onChanged: () => void
 }) {
   const remove = useAction(async () => {
-    if (!(await confirmAction(`Remove ${profile.displayName}?`, 'Everything recorded about them in Quick Info goes too. This cannot be undone.', 'Remove'))) return
+    if (!(await confirmAction(`Remove ${profile.displayName}?`, 'Everything recorded about them goes too: Quick Info, Health, School and their wishlist. This cannot be undone.', 'Remove'))) return
     await ctx.platform.api.del(`/api/quick-info/profiles/${profile.id}`)
     onChanged()
   })

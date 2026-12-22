@@ -136,12 +136,19 @@ export function MobileGate({ version }: { version: string }) {
   // stays on screen, and outside the app itself there is no page to go back to.
   const inApp = state.kind === 'app'
   useEffect(() => {
-    const leave = () => void CapApp.minimizeApp()
-    const handle = CapApp.addListener('backButton', ({ canGoBack }) => {
+    const leave = () => void CapApp.minimizeApp().catch(() => undefined)
+    const pressed = (canGoBack: boolean) => {
       if (sosOn) return
       goBack({ path: inApp ? currentPath() : '/', canGoBack, back: () => window.history.back(), home: () => navigate('/', true), leave })
-    })
-    return () => void handle.then((h) => h.remove())
+    }
+    const handle = CapApp.addListener('backButton', ({ canGoBack }) => pressed(canGoBack))
+    // The browser test has no Back button of Android's: it sends this event instead.
+    const fake = () => pressed(window.history.length > 1)
+    if (__FAKE_DEVICE__) window.addEventListener('test:back', fake)
+    return () => {
+      void handle.then((h) => h.remove())
+      if (__FAKE_DEVICE__) window.removeEventListener('test:back', fake)
+    }
   }, [inApp, sosOn])
 
   useEffect(() => {

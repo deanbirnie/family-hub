@@ -325,7 +325,7 @@ function ContactDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!contact || !(await confirmAction(`Delete ${contact.name}?`, 'They are also removed as anyone’s emergency contact. This cannot be undone.'))) return
+    if (!contact || !(await confirmAction(`Delete ${contact.name}?`, 'Their notes and gifts go too, and they are removed as anyone’s emergency contact. This cannot be undone.'))) return
     await api.del(`/api/contacts/${contact.id}`)
     onClose(true)
   })
