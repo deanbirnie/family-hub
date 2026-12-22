@@ -2,7 +2,7 @@
 
 Things only you (the owner) can do, in order, with exact steps. Claude keeps
 this list current: new steps are added here when a pull request needs one,
-and a step is ticked once you say it is done. Track actionable owner work in issues #74–77 (bank formats #61); this file is the command-by-command runbook. See [WORKFLOW.md](WORKFLOW.md).
+and a step is ticked once you say it is done. Track actionable owner work in issues #74–77 and #100 (bank formats #61); this file is the command-by-command runbook. See [WORKFLOW.md](WORKFLOW.md).
 
 Two things must end up in your **password manager**, each as a secure note:
 
@@ -560,3 +560,69 @@ browser tests cover the order; only a real phone shows Android's own gesture.
       fingerprint or face.
 - [ ] 4. On the locked screen, open the **Emergency card** and go **back**: the
       card closes and the app is still locked.
+
+## 38. Receive reports (after the Report button is released)
+
+Part of [issue #100](https://github.com/deanbirnie/family-hub/issues/100).
+Until you do this, the Report button does not show to anyone.
+
+- [ ] 1. On the server, next to `docker-compose.yml`, get the new compose file
+      as for any update, then add this to the `.env` file, with the username
+      you sign in to the hub with:
+
+      ```
+      FAMILY_HUB_REPORTS_TO=yourusername
+      ```
+
+- [ ] 2. Restrict who can read the file, and restart the hub:
+
+      ```bash
+      chmod 600 .env
+      ```
+
+      ```bash
+      docker compose up -d
+      ```
+
+- [ ] 3. Check the name was found. This should print nothing:
+
+      ```bash
+      docker compose logs --since 5m | grep FAMILY_HUB_REPORTS_TO
+      ```
+
+- [ ] 4. Update the app on the phones. From someone else's account, press the
+      Report button and send a test. Only you should be notified, and only
+      you should see **Settings → App → See reports** (in a browser).
+- [ ] 5. On a real phone, check the button does not cover anything you need.
+
+If you ever change your username, change it here too.
+
+## 39. Connect reports to GitHub (optional, after step 38)
+
+Part of [issue #100](https://github.com/deanbirnie/family-hub/issues/100).
+Without this, the hub opens GitHub's new-issue page filled in, and you press
+Submit there. Ask Claude to go through it with you; never paste the token
+into a chat, an issue or a pull request.
+
+- [ ] 1. Open <https://github.com/settings/personal-access-tokens/new> and set:
+      - **Token name:** `Family Hub reports`
+      - **Expiration:** up to a year; put the date in your calendar
+      - **Repository access:** Only select repositories → `family-hub`
+      - **Permissions → Repository permissions → Issues:** Read and write
+        (Metadata: Read-only is added by itself; nothing else)
+- [ ] 2. **Generate token** and copy it. Add it to `.env` on the server:
+
+      ```
+      FAMILY_HUB_GITHUB_TOKEN=the-token
+      ```
+
+      ```bash
+      docker compose up -d
+      ```
+
+- [ ] 3. Open a test report → **Prepare issue** → **Save and check** →
+      **Create issue**. Follow the link, check it is what you saw, then close
+      the test issue on GitHub.
+
+When the token expires, the hub says GitHub refused it and keeps your draft.
+Make a new one the same way and replace the line.

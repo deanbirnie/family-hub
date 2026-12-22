@@ -69,6 +69,9 @@ for commands and verification.
 | `FAMILY_HUB_SMTP_PORT` | `465` | `465` for TLS from the start, `587` for STARTTLS. Mail always travels encrypted. |
 | `FAMILY_HUB_SMTP_USER`, `FAMILY_HUB_SMTP_PASSWORD` | | The account to sign in as, and its password (for Gmail, an app password). `FAMILY_HUB_SMTP_PASSWORD_FILE` reads the password from a file instead (a Docker secret). |
 | `FAMILY_HUB_SMTP_FROM`, `FAMILY_HUB_SMTP_FROM_NAME` | the user; `Family Hub` | The address mail comes from, and the name shown with it. |
+| `FAMILY_HUB_REPORTS_TO` | (none: no Report button) | The hub username of the one person who receives reports from the Report button. |
+| `FAMILY_HUB_GITHUB_TOKEN` | (none) | A fine-grained GitHub token (Issues: read and write, one repository), so that person can turn a report into an issue. Without it the hub opens GitHub's own page, filled in. `FAMILY_HUB_GITHUB_TOKEN_FILE` reads it from a file instead (a Docker secret). |
+| `FAMILY_HUB_GITHUB_REPO` | `deanbirnie/family-hub` | The repository those issues go to, as `owner/name`. |
 
 ### Shared documents
 

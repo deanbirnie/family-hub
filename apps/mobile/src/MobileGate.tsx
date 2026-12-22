@@ -21,6 +21,7 @@ import {
   EmergencyCardView,
   EnrollScreen,
   errorText,
+  forgetReports,
   Field,
   navigate,
   Shell,
@@ -178,6 +179,7 @@ export function MobileGate({ version }: { version: string }) {
 
   const forgetDevice = async () => {
     vault.lock()
+    forgetReports()
     // Notifications stop on a phone that is signed out.
     await push?.disable().catch(() => undefined)
     await vaultDevice.forget().catch(() => undefined)

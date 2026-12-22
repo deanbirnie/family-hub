@@ -10,6 +10,7 @@ import { loadServerKey } from '../src/server-key.ts'
 import { totpAt } from '../src/totp.ts'
 import type { PushFetch } from '../src/webpush.ts'
 import type { IcsFetcher } from '../src/fetch-ics.ts'
+import type { GitHub } from '../src/github.ts'
 import type { Mailer } from '../src/mail.ts'
 
 export const PASSWORD = 'correct horse battery staple'
@@ -22,7 +23,7 @@ export interface TestServer {
   close(): Promise<void>
 }
 
-export async function startServer(overrides: Partial<Config> = {}, options: { pushFetch?: PushFetch; icsFetch?: IcsFetcher; mailer?: Mailer } = {}): Promise<TestServer> {
+export async function startServer(overrides: Partial<Config> = {}, options: { pushFetch?: PushFetch; icsFetch?: IcsFetcher; mailer?: Mailer; github?: GitHub } = {}): Promise<TestServer> {
   const clock = { now: Date.UTC(2026, 10, 20, 12, 0, 0) }
   const config: Config = {
     port: 0,
@@ -38,6 +39,7 @@ export async function startServer(overrides: Partial<Config> = {}, options: { pu
     keyFile: join(mkdtempSync(join(tmpdir(), 'family-hub-key-')), 'server.key'),
     timeZone: 'Africa/Johannesburg',
     publicUrl: 'https://hub.example.com',
+    reportsTo: '',
     ...overrides,
   }
   const db = openDb(':memory:')
@@ -50,6 +52,7 @@ export async function startServer(overrides: Partial<Config> = {}, options: { pu
     pushFetch: options.pushFetch,
     icsFetch: options.icsFetch,
     mailer: options.mailer,
+    github: options.github,
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo

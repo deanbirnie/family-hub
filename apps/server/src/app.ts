@@ -7,6 +7,7 @@ import type { Config } from './config.ts'
 import type { Db } from './db.ts'
 import { clientIp, HttpError, isSecure, parseCookies, Router, securityHeaders, sendJson, type Ctx } from './http.ts'
 import { AccountLockout, RateLimiter } from './limits.ts'
+import { createGitHub, DEFAULT_REPO, type GitHub } from './github.ts'
 import { createMailer, type Mailer } from './mail.ts'
 import { DEFAULT_ARGON2, type Argon2Params } from './secrets.ts'
 import { cookieName, findSession, getUser, pruneSessions, type Session, type Stage, type User } from './sessions.ts'
@@ -34,6 +35,7 @@ import { giftRoutes } from './routes/gifts.ts'
 import { emergencyRoutes } from './routes/emergency.ts'
 import { runEmergency } from './emergency-release.ts'
 import { pruneCheckins, safetyRoutes } from './routes/safety.ts'
+import { pruneReports, reportRoutes } from './routes/reports.ts'
 import { calendarSyncRoutes, syncDue } from './routes/calendar-sync.ts'
 import { fetchIcs, type IcsFetcher } from './fetch-ics.ts'
 import { runReminders } from './notifications.ts'
@@ -53,6 +55,8 @@ export interface AppOptions {
   icsFetch?: IcsFetcher
   /** How email is sent (phase 9); tests replace it. Without one, email is not set up. */
   mailer?: Mailer
+  /** Where reports become issues (issue #96); without one, the owner makes them by hand. */
+  github?: GitHub
 }
 
 /** Everything a route needs. */
@@ -65,6 +69,7 @@ export interface Services {
   pushFetch: PushFetch
   icsFetch: IcsFetcher
   mail: Mailer
+  github: GitHub
   limits: {
     /** Sign-in attempts per address. */
     signIn: RateLimiter
@@ -110,6 +115,7 @@ export function createApp(opts: AppOptions): { server: Server; services: Service
     pushFetch: opts.pushFetch ?? defaultPushFetch,
     icsFetch: opts.icsFetch ?? fetchIcs,
     mail: opts.mailer ?? createMailer(null),
+    github: opts.github ?? createGitHub({ repo: DEFAULT_REPO, token: '', api: 'https://api.github.com' }),
     limits: {
       signIn: new RateLimiter(30, 15 * 60_000),
       open: new RateLimiter(60, 15 * 60_000),
@@ -158,6 +164,7 @@ export function createApp(opts: AppOptions): { server: Server; services: Service
   giftRoutes(api, services)
   emergencyRoutes(api, services)
   safetyRoutes(api, services)
+  reportRoutes(api, services)
 
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     void dispatch(services, router, req, res)
@@ -178,6 +185,7 @@ export function createApp(opts: AppOptions): { server: Server; services: Service
       services.limits.open.prune()
       services.limits.accounts.prune()
       pruneCheckins(services)
+      pruneReports(services)
       void maintainFiles(services).catch((e) => console.error('Document cleanup failed', e))
       void syncDue(services).catch((e) => console.error('Calendar subscriptions failed', e))
     } catch {

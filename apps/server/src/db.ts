@@ -588,6 +588,23 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE devices ADD COLUMN sos_public_key TEXT;
   `,
+  // 29: Reports to the owner (issue #96, routes/reports.ts): what someone
+  // wrote, the technical details and the draft issue are one sealed value.
+  // Deleted 90 days after being sent or closed (done_at).
+  `
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('new', 'sent', 'closed')),
+    sealed TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    issue_number INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    done_at INTEGER
+  );
+  CREATE INDEX reports_state ON reports (state, created_at);
+  `,
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS.length

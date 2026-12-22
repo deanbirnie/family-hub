@@ -6,6 +6,7 @@ import { Download, Home, LogOut, MoreHorizontal, Settings as SettingsIcon, Siren
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { SessionInfo, User } from './api.ts'
 import { ConfirmHost } from './confirm.tsx'
+import { ErrorBoundary } from './ErrorBoundary.tsx'
 import { initials } from './format.ts'
 import { barModules, MODULES } from './modules.ts'
 import { ComingSoon } from './pages/ComingSoon.tsx'
@@ -26,6 +27,9 @@ import { HomePage } from './pages/Home.tsx'
 import { MembersPage } from './pages/Members.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 import type { Platform, Updates } from './platform.ts'
+import { Report } from './report/Report.tsx'
+import { ReportsPage } from './report/ReportsPage.tsx'
+import { forgetReports, noteError, noteFailure, notePage, openReport, startReports } from './report/store.ts'
 import { href, navigate, usePath } from './router.ts'
 import { vault } from './vault/store.ts'
 import { Banner, Button, Dialog } from './ui.tsx'
@@ -41,6 +45,8 @@ export interface HubContext {
   /** Parents only: whether a parent has confirmed the server key is in a password manager (null while loading or for members). */
   serverKeySaved: boolean | null
   setServerKeySaved: (saved: boolean) => void
+  /** Reports (issue #96): whether the button is there, and whether this person receives them. */
+  reports: { on: boolean; owner: boolean; waiting: number; reload: () => void }
 }
 
 function NavLink({ to, icon, label, path }: { to: string; icon: ReactNode; label: string; path: string }) {
@@ -125,8 +131,27 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
     void platform.push?.checkNow?.().catch(() => undefined)
   }, [platform])
 
+  // Reports to the owner (issue #96). Off unless the server names someone to receive them.
+  const [reports, setReports] = useState({ on: false, owner: false, waiting: 0 })
+  const loadReports = () =>
+    void platform.api.get<{ on: boolean; owner: boolean; waiting: number }>('/api/reports/status').then(setReports, () => undefined)
+  useEffect(loadReports, [platform.api])
+  useEffect(() => {
+    if (!reports.on) return
+    platform.api.onFailed = noteFailure
+    const stop = startReports(user.id, { app: platform.kind, version: platform.version, updateWaiting: () => platform.updates?.info.status === 'available' })
+    return () => {
+      platform.api.onFailed = null
+      stop()
+    }
+  }, [platform.api, platform.kind, platform.version, platform.updates, reports.on, user.id])
+  useEffect(() => {
+    if (reports.on) notePage(path)
+  }, [reports.on, path])
+
   const signOut = () => {
     vault.lock()
+    forgetReports()
     // A browser that is signed out stops getting this person's notifications.
     // (A phone keeps its own until it is removed: its push address belongs to the phone.)
     const off = platform.kind === 'web' ? turnOff(platform).catch(() => undefined) : Promise.resolve()
@@ -137,7 +162,7 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
         onSignOut()
       })
   }
-  const ctx: HubContext = { platform, user, familyName, setFamilyName, setUser, signOut, serverKeySaved, setServerKeySaved }
+  const ctx: HubContext = { platform, user, familyName, setFamilyName, setUser, signOut, serverKeySaved, setServerKeySaved, reports: { ...reports, reload: loadReports } }
   const ready = MODULES.filter((m) => m.status !== 'planned' && (!m.parentsOnly || user.role === 'admin'))
 
   // The phone's bottom bar, and everything that is not in it, for "More".
@@ -168,6 +193,7 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
   else if (path === '/emergency') page = <EmergencyPage ctx={ctx} />
   else if (path === '/health' || path.startsWith('/health/episodes/')) page = <HealthPage ctx={ctx} episodeId={path.startsWith('/health/episodes/') ? decodeURIComponent(path.slice('/health/episodes/'.length)) : null} />
   else if (module) page = <ComingSoon module={module} />
+  else if (path === '/reports' && reports.owner && platform.kind === 'web') page = <ReportsPage ctx={ctx} />
   else if (path === '/family') page = <MembersPage ctx={ctx} />
   else if (path === '/settings' || path.startsWith('/settings/')) page = <SettingsPage ctx={ctx} section={path.slice('/settings/'.length)} />
   else
@@ -179,7 +205,7 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
     )
 
   return (
-    <div className="shell">
+    <div className={`shell ${reports.on ? 'with-report' : ''}`}>
       {sosOn && platform.sos && <SosScreen sos={platform.sos} />}
       <aside className="sidebar">
         <div className="brand">
@@ -267,7 +293,19 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
               .
             </Banner>
           )}
-          {page}
+          <ErrorBoundary
+            at={path}
+            onError={noteError}
+            extra={
+              reports.on && (
+                <Button variant="secondary" onClick={openReport}>
+                  Report it
+                </Button>
+              )
+            }
+          >
+            {page}
+          </ErrorBoundary>
         </div>
       </div>
 
@@ -291,6 +329,7 @@ export function Shell({ platform, session, onSignOut }: { platform: Platform; se
         </Dialog>
       )}
       <ConfirmHost />
+      {!sosOn && <Report api={platform.api} />}
     </div>
   )
 }

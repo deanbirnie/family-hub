@@ -36,6 +36,11 @@ export interface Config {
    * turns notifications on.
    */
   publicUrl: string
+  /**
+   * Reports (issue #96): the username of the one person who receives them
+   * (FAMILY_HUB_REPORTS_TO). Empty: the feature is off.
+   */
+  reportsTo: string
 }
 
 function timeZone(): string {
@@ -92,6 +97,7 @@ export function loadConfig(): Config {
     keyFile: resolve(process.env.FAMILY_HUB_KEY_FILE || './keys/server.key'),
     timeZone: timeZone(),
     publicUrl: publicUrl(),
+    reportsTo: process.env.FAMILY_HUB_REPORTS_TO?.trim() ?? '',
     // Capacitor serves the Android app from https://localhost.
     appOrigins: (process.env.FAMILY_HUB_APP_ORIGINS || 'https://localhost')
       .split(',')

@@ -190,6 +190,12 @@ export function NotificationsCard({ ctx }: { ctx: HubContext }) {
               <span>Calendar events (as chosen on each event)</span>
             </label>
           </div>
+          {ctx.reports.owner && (
+            <label className="check">
+              <input type="checkbox" checked={data.settings.reports} disabled={!data.settings.enabled} onChange={(e) => void save.run({ reports: e.target.checked })} />
+              <span>New reports from the family (only you get these)</span>
+            </label>
+          )}
           {parent && (
             <div className="stack">
               <label className="check">

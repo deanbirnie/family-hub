@@ -2,6 +2,7 @@
 import { AlertCircle, CheckCircle2, Info, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from './api.ts'
+import { ReportInDialog } from './report/ReportInDialog.tsx'
 import { useOverlay } from './overlay.ts'
 
 export function Button({
@@ -90,7 +91,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 /** A modal dialog on the native <dialog> element (focus trap and Escape for free). */
-export function Dialog({ open, title, onClose, children, className = '' }: { open: boolean; title: string; onClose: () => void; children: ReactNode; className?: string }) {
+export function Dialog({ open, title, onClose, children, className = '', noReport = false }: { open: boolean; title: string; onClose: () => void; children: ReactNode; className?: string; noReport?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useOverlay(open, onClose)
@@ -104,9 +105,12 @@ export function Dialog({ open, title, onClose, children, className = '' }: { ope
     <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onCancel={onClose}>
       <header className="dialog-head">
         <h2 id={id}>{title}</h2>
-        <button className="icon-btn" onClick={onClose} aria-label="Close">
-          <X size={18} />
-        </button>
+        <div className="dialog-tools">
+          {!noReport && <ReportInDialog />}
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
       </header>
       {open && <div className="dialog-body">{children}</div>}
     </dialog>

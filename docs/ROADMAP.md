@@ -1023,7 +1023,7 @@ data is in [DATA-PROTECTION.md](DATA-PROTECTION.md).
   it. Unset, or matching no active account, the whole feature is off.
 - **Made to be removed.** The owner will strip this out if the hub is ever
   released to others, so it lives in its own files, nothing else depends on
-  it, and its connection points are listed here once built.
+  it, and its connection points are listed below.
 - **A floating button, plus one in every dialog** (an open dialog blocks
   everything behind it). Never over an SOS, the emergency card, or before
   sign-in and unlocking.
@@ -1040,11 +1040,49 @@ data is in [DATA-PROTECTION.md](DATA-PROTECTION.md).
 
 ### Build order
 
-- [ ] A. Reporting: the button, the form, the details, a page for crashes,
+Built together in one pull request, so the owner sets it up once.
+
+- [x] A. Reporting: the button, the form, the details, a page for crashes,
       and the owner's list.
-- [ ] B. Reviewing: drafts, the private-details check, the filled-in GitHub
+- [x] B. Reviewing: drafts, the private-details check, the filled-in GitHub
       page, clean-up and the owner's notification.
-- [ ] C. Sending directly to GitHub with an access token.
+- [x] C. Sending directly to GitHub with an access token.
+
+### Good to know
+
+- `GET /api/reports/status` answers everyone signed in (`{on, owner,
+  waiting}`), also when the feature is off. The other routes answer 404 when
+  it is off, and 403 to anyone but the owner.
+- The rules that keep family data out of the details are applied in the app
+  (`packages/ui/src/report/redact.ts`) and again on the server
+  (`apps/server/src/report-details.ts`). Change both; a test compares them.
+- Each issue carries a hidden random reference. If GitHub's answer is lost,
+  the next try looks for it first, so a report never becomes two issues.
+- GitHub drops labels silently if the token may not set them; the page then
+  says which label to add by hand.
+- A page that crashes no longer blanks the app: `ErrorBoundary.tsx` keeps the
+  menu. It is useful without reports too.
+- The private-details check is a help, not a guarantee: it finds names the
+  hub knows, addresses, numbers and codes, not nicknames or descriptions.
+
+### Removing it
+
+Delete `apps/server/src/{github,report-details,report-issue}.ts`,
+`apps/server/src/routes/reports.ts`, `packages/ui/src/report/`, and
+`reports.test.ts` and `report.test.ts`. Then remove what connects them:
+
+| File | What |
+|---|---|
+| `apps/server/src/app.ts` | The `github` option and service, `reportRoutes`, `pruneReports` |
+| `apps/server/src/main.ts`, `config.ts` | The GitHub settings, `reportsTo` and its warning |
+| `apps/server/src/notifications.ts`, `routes/notifications.ts` | The `reports` setting |
+| `apps/server/src/db.ts` | Keep migration 29 (migrations are never edited); add one that drops `reports` |
+| `packages/ui/src/Shell.tsx` | The status, the button, the `/reports` page, `HubContext.reports` |
+| `packages/ui/src/ui.tsx` | `ReportInDialog` and `noReport` in `Dialog` |
+| `packages/ui/src/api.ts` | `onFailed` |
+| `packages/ui/src/pages/Settings.tsx`, `notify/`, `format.ts`, `styles.css`, `index.tsx` | The Reports card, the switch, event names, `.report-*`, `forgetReports` |
+| `apps/mobile/src/MobileGate.tsx` | `forgetReports` |
+| `docker-compose.yml`, `README.md`, the two e2e `smoke.mjs` files | The settings, and the sections marked issue #96 |
 
 ## Cross-cutting work (slot in where it fits)
 
