@@ -8,6 +8,7 @@ import type { Api } from '../api.ts'
 import { Badge, Banner, Button, useAction } from '../ui.tsx'
 import { formatImportantDate } from './dates.ts'
 import type { Parent } from './PeopleSections.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 export interface KeepInTouch {
   everyDays: number
@@ -135,7 +136,7 @@ export function TimelineSection({
     setAdding(null)
   })
   const removeNote = useAction(async (id: string) => {
-    if (!window.confirm('Delete this entry?')) return
+    if (!(await confirmAction('Delete this entry?', 'It goes from their timeline. This cannot be undone.'))) return
     setData(await api.del<TimelineData>(`/api/contacts/notes/${id}`))
   })
   const addGift = useAction(async () => {
@@ -147,7 +148,7 @@ export function TimelineSection({
     setData(await api.request<TimelineData>('PUT', `/api/contacts/gifts/${g.id}`, { ...g, status: 'given', date: todayIso() }))
   })
   const removeGift = useAction(async (id: string) => {
-    if (!window.confirm('Delete this gift?')) return
+    if (!(await confirmAction('Delete this gift?', 'It goes from their gift list and the gift planner. This cannot be undone.'))) return
     setData(await api.del<TimelineData>(`/api/contacts/gifts/${id}`))
   })
 

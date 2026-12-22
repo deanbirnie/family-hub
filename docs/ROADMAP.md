@@ -45,6 +45,12 @@ Decisions worth knowing before changing things:
 - [x] Sessions list, phones list, password change, security activity log
 - [x] Admin tools: roles, turn accounts off, reset a member's two-factor
 - [x] Base UI: sidebar / bottom-bar shell, home page with all planned modules, light and dark
+- [x] Interface refresh ([#97](https://github.com/deanbirnie/family-hub/issues/97)). What new screens should follow:
+  - **Phone bar:** Home, Calendar, Files, Quick Info (Wishlists for members) and "More"; the bar is set by `barModules` in `modules.ts`, and "More" lists the rest by itself. Unbuilt modules are only named at the end of Home.
+  - **Dates** come from `format.ts` (`dateText`): `22 Dec 2026`, 24-hour, whatever the browser's language, with the year left out only when it is this year. Date pickers are the browser's own.
+  - **Asking first:** `confirmAction` (never the browser's box), saying what goes and what stays. Forms end in `Actions` (Save stays in view, Delete apart); extra actions go in `Menu` or `PageActions` ("⋯"); long pages use `Tabs`.
+  - **Android Back** closes what is on top, then goes back a page, then leaves the app: `Dialog` and `Menu` do this themselves; anything else shown over the page calls `useOverlay`. It never closes an SOS or passes the lock screen.
+  - Nothing scrolls sideways at 320px (`fits` in the web e2e checks it), and touch targets are at least 44px on touch screens.
 - [x] Docker image (non-root, no package managers), `docker-compose.yml`
 - [x] CI: typecheck, unit tests, web and mobile e2e, image build + health check + scan, debug APK + library scan, actionlint/shellcheck
 - [x] Releases by label: signed APK on GitHub releases + image on ghcr.io; in-app update notification and install
@@ -339,7 +345,7 @@ way in. Agreed with the owner in the phase 4 planning pull request.
 - **My view** (the default): my events and Family events.
 - **A person's view:** tap their chip to see their events and Family events.
 - **Everyone:** every event, colour-coded.
-- Month, week and agenda (a list; the default on phones); filters by person.
+- Month, week and agenda (a list, two weeks at a time; the default on phones); filters by person.
 - **Today** on the home page: each person's day, and the next few days.
 
 **Who can do what.** Everyone in the family sees, adds and edits every

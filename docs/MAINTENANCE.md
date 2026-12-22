@@ -178,6 +178,7 @@ Every third run or so, check current guidance rather than assuming:
 |---|---|---|
 | `apps/server/tsconfig.json` (`erasableSyntaxOnly`) | The server runs from TypeScript source via Node's type stripping, which rejects enums and parameter properties. | Keep: it is a guard, not a hack. |
 | `apps/mobile/src/device-auth.ts` (`__FAKE_DEVICE__`) | A WebCrypto key stands in for the keystore in the browser e2e build only (`dist-e2e`). | Keep. Must never be enabled in `dist` (check: `grep -c "Test phone" apps/mobile/dist/assets/*.js` prints 0). |
+| `overrides.plist` in the root `package.json` | `@capacitor/cli` 8 (with `native-run` and `simple-plist`) asks for `plist` 3, which has a high-severity advisory (GHSA-rwwr-mcmf-whxp, fixed in 5.0.1). Build tooling only, used for iOS files; nothing in the apps or the server. | Remove once those packages ask for a fixed version themselves (check with the Capacitor 9 upgrade, #93): delete the override, `npm install`, `npm audit`. |
 
 ## Run log
 
@@ -185,4 +186,5 @@ Add a row per run, newest first.
 
 | Date | By | Upgraded | Left alone (why) | Notes |
 |---|---|---|---|---|
+| 2026-12-22 | fix in #98 | `plist` 3.1.1 → 5.0.1 (override) | `@capacitor/cli` 8.7.1 (9 is planned in #93) | New advisory GHSA-rwwr-mcmf-whxp (high) in Capacitor's build tooling; `cap sync android` checked with it. `npm audit`: 0 vulnerabilities. |
 | 2026-11-20 | initial | n/a | n/a | Policy written with the first version. `npm audit`: 0 vulnerabilities. |

@@ -9,7 +9,7 @@ also means **a backup cannot be restored without the key**.
 
 The hub creates the key on first start. Copy it to your password manager
 once (it is one line of text and never changes). Until a parent confirms
-this, every parent sees a reminder in the app: **Settings → Server key**
+this, every parent sees a reminder in the app: **Settings → Security → Server key**
 shows the key after a fresh authenticator code, with a button to confirm it
 is saved. From the server instead:
 

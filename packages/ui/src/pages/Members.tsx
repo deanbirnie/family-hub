@@ -5,6 +5,7 @@ import { CopyButton } from '../auth/screens.tsx'
 import { formatDate, initials } from '../format.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 interface Member {
   id: string
@@ -188,13 +189,13 @@ function InviteDialog({ ctx, open, onClose }: { ctx: HubContext; open: boolean; 
             <label className="check">
               <input type="radio" name="role" checked={role === 'member'} onChange={() => setRole('member')} />
               <span>
-                <strong>Member</strong> — uses everything in the hub
+                <strong>Member</strong> — uses Files, Calendar and Wishlists, and safety check-ins
               </span>
             </label>
             <label className="check">
               <input type="radio" name="role" checked={role === 'admin'} onChange={() => setRole('admin')} />
               <span>
-                <strong>Parent</strong> — also invites people, manages accounts, and sees Quick Info and Contacts
+                <strong>Parent</strong> — also invites people, manages accounts, and sees everything kept for parents: Quick Info, Contacts, Health, School, Bills & budget, Home & car and In case of emergency
               </span>
             </label>
           </fieldset>
@@ -216,7 +217,7 @@ function ManageDialog({ ctx, member, onClose }: { ctx: HubContext; member: Membe
     setDone(message)
   })
   const reset = useAction(async () => {
-    if (!window.confirm(`Reset two-factor sign-in for ${member.displayName}? They will be signed out everywhere, their phones removed, and they set it up again at their next sign-in.`)) return
+    if (!(await confirmAction(`Reset two-factor sign-in for ${member.displayName}?`, 'They are signed out everywhere, their phones are removed, and they set it up again at their next sign-in.', 'Reset it'))) return
     await api.post(`/api/members/${member.id}/reset-two-factor`)
     setDone(`Two-factor sign-in reset. ${member.displayName} sets it up again at the next sign-in.`)
   })
@@ -233,7 +234,7 @@ function ManageDialog({ ctx, member, onClose }: { ctx: HubContext; member: Membe
           <div className="manage-row">
             <div>
               <strong>Role</strong>
-              <p className="muted">{member.role === 'admin' ? 'Parent: can invite people, manage accounts, and see Quick Info and Contacts.' : 'Member.'}</p>
+              <p className="muted">{member.role === 'admin' ? 'Parent: can invite people, manage accounts, and see everything kept for parents.' : 'Member: uses Files, Calendar and Wishlists, and safety check-ins.'}</p>
             </div>
             <Button
               variant="secondary"

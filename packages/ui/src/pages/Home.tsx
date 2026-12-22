@@ -1,4 +1,5 @@
 import { ArrowRight, ShieldCheck, Users } from 'lucide-react'
+import type { MouseEvent } from 'react'
 import { greeting, initials } from '../format.ts'
 import { MODULES } from '../modules.ts'
 import { href, navigate } from '../router.ts'
@@ -20,6 +21,12 @@ interface Member {
 export function HomePage({ ctx }: { ctx: HubContext }) {
   const members = useLoad(() => ctx.platform.api.get<{ members: Member[] }>('/api/members'), [])
   const active = members.data?.members.filter((m) => !m.disabled) ?? []
+  const mine = MODULES.filter((m) => !m.parentsOnly || ctx.user.role === 'admin')
+  const planned = mine.filter((m) => m.status === 'planned')
+  const go = (path: string) => (e: MouseEvent) => {
+    e.preventDefault()
+    navigate(path)
+  }
   const firstName = ctx.user.displayName.split(/\s+/)[0]
 
   return (
@@ -34,37 +41,20 @@ export function HomePage({ ctx }: { ctx: HubContext }) {
 
       {ctx.user.role === 'admin' && <OpenEpisodesCard ctx={ctx} />}
       <SafetyCard ctx={ctx} />
-      <TodayCard ctx={ctx} />
-      {ctx.user.role === 'admin' && <ComingUpCard ctx={ctx} />}
-
-      <h2 className="section-title">Your hub</h2>
-      <div className="module-grid">
-        {MODULES.filter((m) => !m.parentsOnly || ctx.user.role === 'admin').map((m) => {
-          const open = m.status !== 'planned'
-          return (
-            <a
-              key={m.id}
-              href={href(m.path)}
-              className={`module-card ${open ? '' : 'module-card-planned'}`}
-              onClick={(e) => {
-                e.preventDefault()
-                navigate(m.path)
-              }}
-            >
+      <nav className="module-grid" aria-label="Your hub">
+        {mine
+          .filter((m) => m.status !== 'planned')
+          .map((m) => (
+            <a key={m.id} href={href(m.path)} className="module-tile" onClick={go(m.path)}>
               <span className={`module-icon module-icon-${m.id}`} aria-hidden>
                 <m.icon size={22} />
               </span>
-              <span className="module-body">
-                <span className="module-name">
-                  {m.name}
-                  {m.status === 'ready' ? null : m.status === 'next' ? <Badge tone="accent">Coming next</Badge> : <Badge>Phase {m.phase}</Badge>}
-                </span>
-                <span className="module-desc">{m.description}</span>
-              </span>
+              <span className="module-name">{m.name}</span>
             </a>
-          )
-        })}
-      </div>
+          ))}
+      </nav>
+      <TodayCard ctx={ctx} />
+      {ctx.user.role === 'admin' && <ComingUpCard ctx={ctx} />}
 
       <div className="grid-2">
         <Card
@@ -99,7 +89,7 @@ export function HomePage({ ctx }: { ctx: HubContext }) {
             </>
           }
           actions={
-            <button className="link" onClick={() => navigate('/settings')}>
+            <button className="link" onClick={() => navigate('/settings/security')}>
               Settings <ArrowRight size={14} aria-hidden />
             </button>
           }
@@ -112,6 +102,21 @@ export function HomePage({ ctx }: { ctx: HubContext }) {
           </p>
         </Card>
       </div>
+
+      {planned.length > 0 && (
+        <p className="muted small">
+          Planned:{' '}
+          {planned.map((m, i) => (
+            <span key={m.id}>
+              {i > 0 && (i === planned.length - 1 ? ' and ' : ', ')}
+              <a className="quiet-link" href={href(m.path)} onClick={go(m.path)}>
+                {m.name}
+              </a>
+            </span>
+          ))}
+          .
+        </p>
+      )}
     </div>
   )
 }

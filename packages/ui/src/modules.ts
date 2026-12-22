@@ -1,7 +1,7 @@
 /**
  * The hub's modules. Each one is built in its own phase (see docs/ROADMAP.md);
- * until then it shows on the home page as coming soon, so the family can see
- * what is planned.
+ * until then it is only named in the "Planned" line at the end of the home
+ * page, so the family can see what is coming.
  */
 import {
   BookUser,
@@ -31,6 +31,9 @@ export interface HubModule {
   /** Shown to parents only. */
   parentsOnly?: boolean
 }
+
+/** On a phone, the bottom bar holds Home, three of these and "More"; everything else is in the "More" sheet. */
+export const barModules = (parent: boolean): string[] => (parent ? ['calendar', 'files', 'info'] : ['calendar', 'files', 'wishlists'])
 
 export const MODULES: HubModule[] = [
   {
@@ -113,7 +116,7 @@ export const MODULES: HubModule[] = [
     name: 'Bills & budget',
     path: '/money',
     icon: PiggyBank,
-    description: 'Bills, subscriptions and invoices with due dates and renewal deadlines; the budget comes next.',
+    description: 'Bills, subscriptions and invoices with due dates and renewal deadlines, and the monthly budget, savings and debts.',
     status: 'ready',
     phase: 6,
     parentsOnly: true,

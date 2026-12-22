@@ -13,7 +13,18 @@ export function examplePdf() {
 }
 
 export async function documentChecks(page, shot = async () => {}) {
-  await page.getByRole('button', { name: 'New folder', exact: true }).click()
+  // On a phone the header keeps the main button, with the rest in its "⋯" menu.
+  const action = async (name) => {
+    const more = page.getByRole('button', { name: 'More actions' })
+    if (!(await more.isVisible())) return page.getByRole('button', { name, exact: true }).click()
+    await more.click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
+  const forItem = async (item, name) => {
+    await page.getByRole('button', { name: `More for ${item}`, exact: true }).click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
+  await action('New folder')
   await page.getByLabel('Name', { exact: true }).fill('Insurance')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -38,11 +49,11 @@ export async function documentChecks(page, shot = async () => {}) {
     await page.getByRole('img', { name: 'scan.png', exact: true }).evaluate((img) => img.decode())
   }
   await page.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.getByRole('button', { name: 'Rename scan.png', exact: true }).click()
+  await forItem('scan.png', 'Rename')
   await page.getByLabel('Name', { exact: true }).fill('receipt.png')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Move receipt.png', exact: true }).click()
+  await forItem('receipt.png', 'Move')
   await page.getByRole('button', { name: 'Move here', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.getByLabel('Search documents', { exact: true }).fill('receipt')
@@ -53,10 +64,10 @@ export async function documentChecks(page, shot = async () => {}) {
   await shot('documents')
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)
   if (overflow) throw new Error('the document page overflows horizontally')
-  await page.getByRole('button', { name: 'Delete Insurance', exact: true }).click()
+  await forItem('Insurance', 'Delete')
   await page.getByRole('button', { name: 'Move to recycle bin', exact: true }).click()
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Recycle bin', exact: true }).click()
+  await action('Recycle bin')
   await page.getByRole('button', { name: 'Restore Insurance', exact: true }).waitFor()
   await shot('recycle-bin')
   await page.getByRole('button', { name: 'Restore Insurance', exact: true }).click()

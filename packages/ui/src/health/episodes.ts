@@ -9,6 +9,8 @@
  * from the prescription: the hub never suggests a dose.
  */
 
+import { dateText, clock, weekdayShort } from '../format.ts'
+
 export const HOUR = 3_600_000
 const MINUTE = 60_000
 
@@ -100,11 +102,11 @@ export function span(ms: number): string {
 /** "14:30" today, "Tue 14:30" this week, "20 Nov 14:30" otherwise. */
 export function whenShort(ms: number, now = Date.now()): string {
   const d = new Date(ms)
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const time = clock(d)
   const day = (x: Date) => `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`
   if (day(d) === day(new Date(now))) return time
-  if (Math.abs(ms - now) < 6 * 24 * HOUR) return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`
-  return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`
+  if (Math.abs(ms - now) < 6 * 24 * HOUR) return `${weekdayShort(d)} ${time}`
+  return dateText(ms, { time: true, now: new Date(now) })
 }
 
 // ---- medicine plans --------------------------------------------------------------------------

@@ -185,7 +185,7 @@ export async function requestPack(s: Services, party: Party, note: string): Prom
     s,
     'Someone asked for the emergency pack. Open the hub now.',
     `Family Hub: ${party.name} asked for the emergency pack`,
-    `${party.name} used the link in their letter to ask for the emergency pack${note ? `, saying: “${note}”` : ''}.\n\nIf all is well, open the Family Hub (Settings → In case of emergency) and cancel it. Otherwise, after ${settings.requestWaitDays} day${settings.requestWaitDays === 1 ? '' : 's'} you will be asked once more, and then the pack is sent to the guardians.${SIGN_OFF}`,
+    `${party.name} used the link in their letter to ask for the emergency pack${note ? `, saying: “${note}”` : ''}.\n\nIf all is well, open the Family Hub (Settings → Family → In case of emergency) and cancel it. Otherwise, after ${settings.requestWaitDays} day${settings.requestWaitDays === 1 ? '' : 's'} you will be asked once more, and then the pack is sent to the guardians.${SIGN_OFF}`,
     `emergency-${id}`,
   )
   return { status: 'started', sendAt: sendAt + settings.confirmHours * HOUR }
@@ -314,7 +314,7 @@ export async function runEmergency(s: Services): Promise<void> {
           s,
           'The emergency pack will be sent soon. Open the hub to cancel.',
           'Family Hub: the emergency pack will be sent unless you cancel',
-          `This is the second and last check. A trusted party asked for the emergency pack ${settings.requestWaitDays} day${settings.requestWaitDays === 1 ? '' : 's'} ago. It will be sent to the guardians on ${when(s, sendAt)} unless one of you cancels it in the Family Hub (Settings → In case of emergency).${SIGN_OFF}`,
+          `This is the second and last check. A trusted party asked for the emergency pack ${settings.requestWaitDays} day${settings.requestWaitDays === 1 ? '' : 's'} ago. It will be sent to the guardians on ${when(s, sendAt)} unless one of you cancels it in the Family Hub (Settings → Family → In case of emergency).${SIGN_OFF}`,
           `emergency-${open.id}`,
         )
         return

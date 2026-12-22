@@ -3,14 +3,14 @@
  * encrypted with the family key. Everything is decrypted on this device; the
  * server only ever has ciphertext (docs/DATA-PROTECTION.md, "Health").
  */
-import { AlertTriangle, FileText, HeartPulse, Paperclip, Pencil, Phone, Pill, Plus, Search, Stethoscope, Syringe, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, FileText, HeartPulse, Paperclip, Pencil, Phone, Pill, Plus, Search, Stethoscope, Syringe, Upload } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../api.ts'
 import { navigate } from '../router.ts'
 import type { Contact } from '../pages/Contacts.tsx'
 import { decryptRecord, type StoredRecord } from '../quickinfo/model.ts'
 import type { HubContext } from '../Shell.tsx'
-import { Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
+import { Actions, Badge, Banner, Button, Card, Dialog, Field, PageHeader, Spinner, Tabs, errorText, useAction } from '../ui.tsx'
 import { vault } from '../vault/store.ts'
 import { useVaultUnlocked, VaultCard } from '../vault/VaultCard.tsx'
 import {
@@ -36,6 +36,8 @@ import { syncHealthReminders } from './reminders.ts'
 import { emergencyCard, type EmergencyCard, type ReportInput } from './reports.ts'
 import { EmergencyCardView } from './EmergencyCard.tsx'
 import { VisitSummaryDialog } from './ReportDialogs.tsx'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 interface Person {
   id: string
@@ -211,7 +213,10 @@ function HealthBody({ ctx, episodeId }: { ctx: HubContext; episodeId: string | n
 
 const contactName = (contacts: Contact[], id: string | undefined) => (id ? (contacts.find((c) => c.id === id)?.name ?? 'Removed contact') : '')
 
+type HealthTab = 'overview' | 'care' | 'growth' | 'history'
+
 function PersonHealth({ ctx, data, person, reload }: { ctx: HubContext; data: Loaded; person: Person; reload: () => Promise<void> }) {
+  const [tab, setTab] = useState<HealthTab>('overview')
   const [editing, setEditing] = useState<{ kind: HealthKind; record?: Rec; initial?: Record<string, string> } | null>(null)
   const opener: Opener = { open: (kind, record, initial) => setEditing({ kind, record: record as Rec | undefined, initial }) }
   const mine = data.records.filter((r) => r.profileId === person.id)
@@ -221,6 +226,8 @@ function PersonHealth({ ctx, data, person, reload }: { ctx: HubContext; data: Lo
   const basics = of('basics')[0]
   const medical = data.medical[person.id]
   const birthDate = data.births[person.id] || basics?.content.fields.birthDate
+  const openEpisodes = of('episode').filter((e) => e.content.fields.status !== 'closed')
+  const openEpisode = (id: string) => navigate(`/health/episodes/${encodeURIComponent(id)}`)
   const add = (kind: HealthKind) => setEditing({ kind })
   const edit = (record: Rec) => setEditing({ kind: record.content.kind, record })
 
@@ -232,87 +239,131 @@ function PersonHealth({ ctx, data, person, reload }: { ctx: HubContext; data: Lo
           <strong>Severe allergies:</strong> {severe.map((a) => `${a.content.fields.substance}${a.content.fields.epipen === 'yes' ? ' (carries an EpiPen)' : ''}`).join('; ')}
         </Banner>
       )}
-      <ReportsBar ctx={ctx} input={reportInput(ctx, data, person)} />
-      <EpisodesCard ctx={ctx} person={person} records={mine} onOpen={(id) => navigate(`/health/episodes/${encodeURIComponent(id)}`)} onChanged={() => void reload()} />
-      <ComingUpHealth records={mine} birthDate={birthDate} />
-
-      <div className="grid-2">
-        <Section title="Allergies" icon={<AlertTriangle size={18} aria-hidden />} onAdd={() => add('allergy')} addLabel="Add an allergy" empty="No allergies recorded.">
-          {allergies.map((r) => (
-            <Row key={r.id} onEdit={() => edit(r)} title={r.content.fields.substance ?? ''} label={`Edit allergy ${r.content.fields.substance}`}>
-              {r.content.fields.severity && <Badge tone={severityRank(r.content.fields.severity) <= 1 ? 'warning' : 'neutral'}>{optionLabel(SEVERITIES, r.content.fields.severity)}</Badge>}
-              {r.content.fields.reaction && <span className="muted small"> {r.content.fields.reaction}</span>}
-            </Row>
+      {tab !== 'overview' && openEpisodes.length > 0 && (
+        <Banner kind="warning">
+          Ill now:{' '}
+          {openEpisodes.map((e, n) => (
+            <span key={e.id}>
+              {n > 0 && ', '}
+              <button className="link" onClick={() => openEpisode(e.id)}>
+                {e.content.fields.title}
+              </button>
+            </span>
           ))}
-        </Section>
-        <Section title="Conditions" icon={<HeartPulse size={18} aria-hidden />} onAdd={() => add('condition')} addLabel="Add a condition" empty="No conditions recorded.">
-          {of('condition').map((r) => (
-            <Row key={r.id} onEdit={() => edit(r)} title={r.content.fields.name ?? ''} label={`Edit condition ${r.content.fields.name}`}>
-              {r.content.fields.status === 'resolved' ? <Badge>Resolved</Badge> : <Badge tone="accent">Ongoing</Badge>}
-              {r.content.fields.since && <span className="muted small"> since {r.content.fields.since}</span>}
-            </Row>
-          ))}
-        </Section>
-      </div>
+        </Banner>
+      )}
+      <Tabs
+        label="Health sections"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          ['overview', 'Overview'],
+          ['care', 'Medicines & visits'],
+          ['growth', 'Vaccines & growth'],
+          ['history', 'History'],
+        ]}
+      />
+      {tab === 'overview' && (
+        <>
+          <ReportsBar ctx={ctx} input={reportInput(ctx, data, person)} />
 
-      <div className="grid-2">
-        <Card
-          title="Blood type and care notes"
-          actions={
-            <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label="Edit blood type and care notes" onClick={() => (basics ? edit(basics) : add('basics'))} />
-          }
-        >
-          <p>
-            Blood type: <strong>{basics?.content.fields.bloodType || 'not known'}</strong>
-          </p>
-          {basics?.content.fields.careNotes ? <p className="pre-wrap">{basics.content.fields.careNotes}</p> : <p className="muted small">No care notes.</p>}
-        </Card>
-        <Card title="Medical aid">
-          {medical?.scheme ? (
-            <>
+          <EpisodesCard ctx={ctx} person={person} records={mine} onOpen={openEpisode} onChanged={() => void reload()} />
+
+          <ComingUpHealth records={mine} birthDate={birthDate} />
+
+          <div className="grid-2">
+            <Section title="Allergies" icon={<AlertTriangle size={18} aria-hidden />} onAdd={() => add('allergy')} addLabel="Add an allergy" empty="No allergies recorded.">
+              {allergies.map((r) => (
+                <Row key={r.id} onEdit={() => edit(r)} title={r.content.fields.substance ?? ''} label={`Edit allergy ${r.content.fields.substance}`}>
+                  {r.content.fields.severity && <Badge tone={severityRank(r.content.fields.severity) <= 1 ? 'warning' : 'neutral'}>{optionLabel(SEVERITIES, r.content.fields.severity)}</Badge>}
+                  {r.content.fields.reaction && <span className="muted small"> {r.content.fields.reaction}</span>}
+                </Row>
+              ))}
+            </Section>
+            <Section title="Conditions" icon={<HeartPulse size={18} aria-hidden />} onAdd={() => add('condition')} addLabel="Add a condition" empty="No conditions recorded.">
+              {of('condition').map((r) => (
+                <Row key={r.id} onEdit={() => edit(r)} title={r.content.fields.name ?? ''} label={`Edit condition ${r.content.fields.name}`}>
+                  {r.content.fields.status === 'resolved' ? <Badge>Resolved</Badge> : <Badge tone="accent">Ongoing</Badge>}
+                  {r.content.fields.since && <span className="muted small"> since {dateText(r.content.fields.since)}</span>}
+                </Row>
+              ))}
+            </Section>
+          </div>
+
+          <div className="grid-2">
+            <Card
+              title="Blood type and care notes"
+              actions={
+                <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label="Edit blood type and care notes" onClick={() => (basics ? edit(basics) : add('basics'))} />
+              }
+            >
               <p>
-                <strong>{medical.scheme}</strong>
-                {medical.plan && ` · ${medical.plan}`}
+                Blood type: <strong>{basics?.content.fields.bloodType || 'not known'}</strong>
               </p>
-              <p className="muted small">
-                {medical.dependantCode && `Dependant code ${medical.dependantCode}. `}Membership number and scheme contact are in Quick Info.
-              </p>
-            </>
-          ) : (
-            <p className="muted small">Not recorded. Add it in Quick Info (Medical aid).</p>
-          )}
-        </Card>
-      </div>
+              {basics?.content.fields.careNotes ? <p className="pre-wrap">{basics.content.fields.careNotes}</p> : <p className="muted small">No care notes.</p>}
+            </Card>
+            <Card title="Medical aid">
+              {medical?.scheme ? (
+                <>
+                  <p>
+                    <strong>{medical.scheme}</strong>
+                    {medical.plan && ` · ${medical.plan}`}
+                  </p>
+                  <p className="muted small">
+                    {medical.dependantCode && `Dependant code ${medical.dependantCode}. `}Membership number and scheme contact are in Quick Info.
+                  </p>
+                </>
+              ) : (
+                <p className="muted small">Not recorded. Add it in Quick Info (Medical aid).</p>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
+      {tab === 'care' && (
+        <>
+          <Medicines records={of('medicine')} contacts={data.contacts} onAdd={() => add('medicine')} onEdit={edit} />
 
-      <Section title="Doctors and providers" icon={<Stethoscope size={18} aria-hidden />} onAdd={() => add('provider')} addLabel="Add a doctor or provider" empty="No doctors linked yet. Add them to Contacts first.">
-        {of('provider')
-          .sort((a, b) => Number(b.content.fields.main === 'yes') - Number(a.content.fields.main === 'yes'))
-          .map((r) => {
-            const c = data.contacts.find((x) => x.id === r.content.fields.contactId)
-            return (
-              <Row key={r.id} onEdit={() => edit(r)} title={c?.name ?? 'Removed contact'} label={`Edit provider ${c?.name ?? ''}`}>
-                <span className="muted small">
-                  {optionLabel(PROVIDER_ROLES, r.content.fields.role ?? '')}
-                  {r.content.fields.speciality && ` · ${r.content.fields.speciality}`}
-                </span>
-                {r.content.fields.main === 'yes' && <Badge tone="accent">Main GP</Badge>}
-                {c?.phones[0] && (
-                  <a className="btn btn-ghost" href={`tel:${c.phones[0].number.replace(/[^0-9+]/g, '')}`} aria-label={`Call ${c.name}`}>
-                    <Phone size={16} aria-hidden />
-                    <span>{c.phones[0].number}</span>
-                  </a>
-                )}
-              </Row>
-            )
-          })}
-      </Section>
+          <Appointments ctx={ctx} person={person} records={mine} contacts={data.contacts} opener={opener} onChanged={() => void reload()} />
 
-      <Medicines records={of('medicine')} contacts={data.contacts} onAdd={() => add('medicine')} onEdit={edit} />
-      <Appointments ctx={ctx} person={person} records={mine} contacts={data.contacts} opener={opener} onChanged={() => void reload()} />
-      <Vaccinations records={mine} birthDate={birthDate} opener={opener} />
-      <Growth records={mine} opener={opener} />
-      <Checkups records={mine} contacts={data.contacts} opener={opener} />
-      <History ctx={ctx} records={of('history')} contacts={data.contacts} onAdd={() => add('history')} onEdit={edit} />
+          <Checkups records={mine} contacts={data.contacts} opener={opener} />
+
+          <Section title="Doctors and providers" icon={<Stethoscope size={18} aria-hidden />} onAdd={() => add('provider')} addLabel="Add a doctor or provider" empty="No doctors linked yet. Add them to Contacts first.">
+            {of('provider')
+              .sort((a, b) => Number(b.content.fields.main === 'yes') - Number(a.content.fields.main === 'yes'))
+              .map((r) => {
+                const c = data.contacts.find((x) => x.id === r.content.fields.contactId)
+                return (
+                  <Row key={r.id} onEdit={() => edit(r)} title={c?.name ?? 'Removed contact'} label={`Edit provider ${c?.name ?? ''}`}>
+                    <span className="muted small">
+                      {optionLabel(PROVIDER_ROLES, r.content.fields.role ?? '')}
+                      {r.content.fields.speciality && ` · ${r.content.fields.speciality}`}
+                    </span>
+                    {r.content.fields.main === 'yes' && <Badge tone="accent">Main GP</Badge>}
+                    {c?.phones[0] && (
+                      <a className="btn btn-ghost" href={`tel:${c.phones[0].number.replace(/[^0-9+]/g, '')}`} aria-label={`Call ${c.name}`}>
+                        <Phone size={16} aria-hidden />
+                        <span>{c.phones[0].number}</span>
+                      </a>
+                    )}
+                  </Row>
+                )
+              })}
+          </Section>
+        </>
+      )}
+      {tab === 'growth' && (
+        <>
+          <Vaccinations records={mine} birthDate={birthDate} opener={opener} />
+
+          <Growth records={mine} opener={opener} />
+        </>
+      )}
+      {tab === 'history' && (
+        <>
+          <History ctx={ctx} records={of('history')} contacts={data.contacts} onAdd={() => add('history')} onEdit={edit} />
+        </>
+      )}
 
       {editing && (
         <RecordDialog
@@ -406,7 +457,7 @@ function Medicines({ records, contacts, onAdd, onEdit }: { records: Rec[]; conta
         {f.prescriberId && <span className="muted small"> · {contactName(contacts, f.prescriberId)}</span>}
         {f.chronic === 'yes' && <Badge tone="accent">Chronic</Badge>}
         {f.chronic === 'yes' && f.repeatsLeft && <span className="muted small"> {f.repeatsLeft} repeats left</span>}
-        {f.scriptExpiry && <span className="muted small"> · script expires {f.scriptExpiry}</span>}
+        {f.scriptExpiry && <span className="muted small"> · script expires {dateText(f.scriptExpiry)}</span>}
       </Row>
     )
   }
@@ -489,7 +540,7 @@ function History({ ctx, records, contacts, onAdd, onEdit }: { ctx: HubContext; r
               </span>
               <div className="item-main">
                 <div className="muted small">
-                  {f.date} · {optionLabel(HISTORY_TYPES, f.type ?? 'other')}
+                  {dateText(f.date)} · {optionLabel(HISTORY_TYPES, f.type ?? 'other')}
                   {f.providerId && ` · ${contactName(contacts, f.providerId)}`}
                 </div>
                 <div>
@@ -566,7 +617,7 @@ function RecordDialog({
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!record || !window.confirm('Delete this from the health record?')) return
+    if (!record || !(await confirmAction('Delete this from the health record?', kind === 'appointment' && record.content.fields.eventId ? 'Its calendar event goes too. This cannot be undone.' : 'This cannot be undone.'))) return
     if (kind === 'appointment' && record.content.fields.eventId) await api.del(`/api/calendar/events/${record.content.fields.eventId}`).catch(() => undefined)
     await api.del(`/api/health/records/${record.id}`)
     onClose(true)
@@ -590,7 +641,7 @@ function RecordDialog({
             <legend>Changes</legend>
             {changes.map((c, i) => (
               <div key={i} className="row small">
-                <span className="muted">{c.date}</span> {c.note}
+                <span className="muted">{dateText(c.date)}</span> {c.note}
               </div>
             ))}
             <div className="row">
@@ -601,19 +652,7 @@ function RecordDialog({
         )}
         {kind === 'history' && <AttachDocuments ctx={ctx} documents={documents} onChange={setDocuments} />}
         {(save.error || remove.error) && <Banner kind="error">{save.error || remove.error}</Banner>}
-        <div className="row">
-          <Button type="submit" busy={save.busy}>
-            Save
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-          {record && (
-            <Button type="button" variant="danger" icon={<Trash2 size={16} aria-hidden />} busy={remove.busy} onClick={() => void remove.run()}>
-              Delete
-            </Button>
-          )}
-        </div>
+        <Actions busy={save.busy} onCancel={() => onClose(false)} onDelete={record ? () => void remove.run() : undefined} deleting={remove.busy} />
       </form>
     </Dialog>
   )

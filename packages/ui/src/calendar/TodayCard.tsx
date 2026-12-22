@@ -1,4 +1,4 @@
-/** The home page's "Today" card: the next three days, for everyone, coloured by person. */
+/** The home page's "Next three days" card, for everyone, coloured by person. */
 import { ArrowRight, CalendarDays } from 'lucide-react'
 import { navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
@@ -18,7 +18,7 @@ export function TodayCard({ ctx }: { ctx: HubContext }) {
       className="today-card"
       title={
         <>
-          <CalendarDays size={18} aria-hidden /> Today
+          <CalendarDays size={18} aria-hidden /> Next three days
         </>
       }
       actions={
@@ -33,13 +33,13 @@ export function TodayCard({ ctx }: { ctx: HubContext }) {
             const items = events.data!.events.filter((o) => isOn(o, day))
             return (
               <div key={day} className="today-day">
-                <div className="small muted">{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDay(day, { weekday: 'long' })}</div>
+                <div className="small muted">{i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : formatDay(day)}</div>
                 {items.length === 0 && <div className="muted small">Nothing planned</div>}
                 <ul className="cal-items">
                   {items.map((o) => (
                     <li key={`${o.eventId}-${o.day}`} className="today-item">
                       <span className="cal-item-when small muted">{o.allDay ? 'All day' : timeOf(o.start)}</span>
-                      <span>{o.title}</span>
+                      <span className="today-title">{o.title}</span>
                       <span className="cal-item-tags">
                         {o.tags.map((t) => (
                           <TagChip key={t} people={list} tag={t} />

@@ -11,7 +11,7 @@ export function ComingSoon({ module }: { module: HubModule }) {
         <h1>{module.name}</h1>
         <p className="muted">{module.description}</p>
         <Badge tone={module.status === 'next' ? 'accent' : 'neutral'}>
-          {module.status === 'next' ? 'Being built now' : `Planned for phase ${module.phase}`}
+          {module.status === 'next' ? 'Being built now' : 'Planned'}
         </Badge>
       </div>
     </div>

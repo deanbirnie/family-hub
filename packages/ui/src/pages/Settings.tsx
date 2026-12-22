@@ -1,34 +1,104 @@
-/** Settings: profile, password, two-factor, where you are signed in, phones, family and about. */
-import { Download, Laptop, Lock, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react'
-import { useState, useSyncExternalStore } from 'react'
+/** Settings, in five sections: You, Security, Notifications, Family and App. */
+import { ArrowLeft, Bell, ChevronRight, Download, Info, Laptop, Lock, LogOut, RefreshCw, ShieldCheck, Smartphone, Trash2, User, Users, type LucideIcon } from 'lucide-react'
+import { useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { RecoveryCodesList } from '../auth/screens.tsx'
 import { describeAgent, EVENT_NAMES, formatDateTime, timeAgo } from '../format.ts'
-import { navigate } from '../router.ts'
+import { href, navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
 import { VaultCard } from '../vault/VaultCard.tsx'
 import { NotificationsCard } from '../notify/NotificationsCard.tsx'
 import { Badge, Banner, Button, Card, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
-export function SettingsPage({ ctx }: { ctx: HubContext }) {
+type Section = 'you' | 'security' | 'notifications' | 'family' | 'app'
+
+const SECTIONS: { id: Section; label: string; icon: LucideIcon; what: string; parentsOnly?: boolean }[] = [
+  { id: 'you', label: 'You', icon: User, what: 'Your name, and signing out' },
+  { id: 'security', label: 'Security', icon: ShieldCheck, what: 'Password, two-factor sign-in, your phones and the family vault' },
+  { id: 'notifications', label: 'Notifications', icon: Bell, what: 'What reminds you, and on which devices' },
+  { id: 'family', label: 'Family', icon: Users, what: 'The family’s name, and in case of emergency', parentsOnly: true },
+  { id: 'app', label: 'App', icon: Info, what: 'Version and updates' },
+]
+
+/**
+ * /settings lists the sections (on a wide screen the list stays beside the
+ * open one, "You" first); /settings/<section> is one of them.
+ */
+export function SettingsPage({ ctx, section }: { ctx: HubContext; section: string }) {
+  const parent = ctx.user.role === 'admin'
+  const sections = SECTIONS.filter((s) => parent || !s.parentsOnly)
+  const open = sections.find((s) => s.id === section)
+  const shown = open?.id ?? 'you'
+  const keyPending = parent && ctx.serverKeySaved === false
+  const go = (path: string) => (e: MouseEvent) => {
+    e.preventDefault()
+    navigate(path)
+  }
   return (
-    <div className="page">
-      <PageHeader title="Settings" />
-      {ctx.platform.updates && <UpdatesCard ctx={ctx} />}
-      {ctx.user.role === 'admin' && ctx.serverKeySaved === false && <ServerKeyCard ctx={ctx} />}
-      <NotificationsCard ctx={ctx} />
-      <ProfileCard ctx={ctx} />
-      <PasswordCard ctx={ctx} />
-      <TwoFactorCard ctx={ctx} />
-      <SessionsCard ctx={ctx} />
-      <DevicesCard ctx={ctx} />
-      <ActivityCard ctx={ctx} />
-      {ctx.user.role === 'admin' && <VaultCard ctx={ctx} />}
-      {ctx.user.role === 'admin' && <FamilyCard ctx={ctx} />}
-      {ctx.user.role === 'admin' && <EmergencyCard />}
-      {ctx.user.role === 'admin' && ctx.serverKeySaved === true && <ServerKeyCard ctx={ctx} />}
-      <AboutCard ctx={ctx} />
+    <div className={`page settings ${open ? 'settings-open' : ''}`}>
+      {open && (
+        <a className="link settings-back" href={href('/settings')} onClick={go('/settings')}>
+          <ArrowLeft size={16} aria-hidden /> Settings
+        </a>
+      )}
+      <PageHeader title={open ? open.label : 'Settings'} />
+      <div className="settings-grid">
+        <nav className="settings-nav" aria-label="Settings">
+          {sections.map((s) => (
+            <a key={s.id} href={href(`/settings/${s.id}`)} className={`settings-link ${shown === s.id ? 'settings-link-on' : ''}`} aria-current={open?.id === s.id ? 'page' : undefined} onClick={go(`/settings/${s.id}`)}>
+              <s.icon size={20} aria-hidden />
+              <span className="settings-link-text">
+                <strong>{s.label}</strong>
+                <span className="muted small">{s.what}</span>
+              </span>
+              {s.id === 'security' && keyPending && <Badge tone="warning">Save the server key</Badge>}
+              {s.id === 'app' && ctx.platform.updates && <UpdateBadge ctx={ctx} />}
+              <ChevronRight className="settings-chevron" size={18} aria-hidden />
+            </a>
+          ))}
+        </nav>
+        <div className="settings-body">
+          {shown === 'you' && (
+            <>
+              <ProfileCard ctx={ctx} />
+              <SignOutCard ctx={ctx} />
+            </>
+          )}
+          {shown === 'security' && (
+            <>
+              {keyPending && <ServerKeyCard ctx={ctx} />}
+              <PasswordCard ctx={ctx} />
+              <TwoFactorCard ctx={ctx} />
+              <SessionsCard ctx={ctx} />
+              <DevicesCard ctx={ctx} />
+              {parent && <VaultCard ctx={ctx} />}
+              {parent && ctx.serverKeySaved === true && <ServerKeyCard ctx={ctx} />}
+              <ActivityCard ctx={ctx} />
+            </>
+          )}
+          {shown === 'notifications' && <NotificationsCard ctx={ctx} />}
+          {shown === 'family' && (
+            <>
+              <FamilyCard ctx={ctx} />
+              <EmergencyCard />
+            </>
+          )}
+          {shown === 'app' && (
+            <>
+              {ctx.platform.updates && <UpdatesCard ctx={ctx} />}
+              <AboutCard ctx={ctx} />
+            </>
+          )}
+        </div>
+      </div>
     </div>
   )
+}
+
+function UpdateBadge({ ctx }: { ctx: HubContext }) {
+  const updates = ctx.platform.updates!
+  const info = useSyncExternalStore(updates.subscribe, () => updates.info)
+  return info.status === 'available' ? <Badge tone="accent">New version</Badge> : null
 }
 
 /** The way to "In case of emergency": trusted parties, letters and the hub's email. */
@@ -42,7 +112,7 @@ function EmergencyCard() {
 
 /**
  * The server key, for a parent to copy into a password manager. Shown at the
- * top of Settings until someone confirms it is saved, then lower down.
+ * top of Security until someone confirms it is saved, then lower down.
  */
 function ServerKeyCard({ ctx }: { ctx: HubContext }) {
   const [code, setCode] = useState('')
@@ -307,7 +377,7 @@ interface DeviceRow {
 function DevicesCard({ ctx }: { ctx: HubContext }) {
   const devices = useLoad(() => ctx.platform.api.get<{ devices: DeviceRow[] }>('/api/account/devices'), [])
   const remove = useAction(async (d: DeviceRow) => {
-    if (!window.confirm(`Remove ${d.name}? It will be signed out, and has to sign in with password and code again.`)) return
+    if (!(await confirmAction(`Remove ${d.name}?`, 'It is signed out, and has to sign in with password and code again.', 'Remove'))) return
     await ctx.platform.api.del(`/api/account/devices/${d.id}`)
     devices.reload()
   })
@@ -432,24 +502,15 @@ function UpdatesCard({ ctx }: { ctx: HubContext }) {
   )
 }
 
-function AboutCard({ ctx }: { ctx: HubContext }) {
+/** Leaving: lock the app, sign out here, or take the phone out of the hub. */
+function SignOutCard({ ctx }: { ctx: HubContext }) {
   const { platform } = ctx
   const forget = useAction(async () => {
-    if (!window.confirm('Sign this phone out of Family Hub? You will need your password and an authenticator code to set it up again.')) return
+    if (!(await confirmAction('Sign this phone out of Family Hub?', 'You will need your password and an authenticator code to set it up again.', 'Sign out'))) return
     await platform.forgetDevice?.()
   })
   return (
-    <Card title="About">
-      <dl className="facts">
-        <dt>Version</dt>
-        <dd>{platform.version}</dd>
-        {platform.serverUrl && (
-          <>
-            <dt>Server</dt>
-            <dd>{platform.serverUrl}</dd>
-          </>
-        )}
-      </dl>
+    <Card title={platform.forgetDevice ? 'This phone' : 'This browser'}>
       <div className="row">
         {platform.lock && (
           <Button variant="secondary" icon={<Lock size={16} aria-hidden />} onClick={platform.lock}>
@@ -467,6 +528,24 @@ function AboutCard({ ctx }: { ctx: HubContext }) {
         )}
       </div>
       {forget.error && <Banner kind="error">{forget.error}</Banner>}
+    </Card>
+  )
+}
+
+function AboutCard({ ctx }: { ctx: HubContext }) {
+  const { platform } = ctx
+  return (
+    <Card title="About">
+      <dl className="facts">
+        <dt>Version</dt>
+        <dd>{platform.version}</dd>
+        {platform.serverUrl && (
+          <>
+            <dt>Server</dt>
+            <dd>{platform.serverUrl}</dd>
+          </>
+        )}
+      </dl>
     </Card>
   )
 }
