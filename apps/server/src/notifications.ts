@@ -47,11 +47,13 @@ export interface NotificationSettings {
   school: boolean
   /** Home safe and Arrived from the rest of the family (phase 10); SOS always comes. */
   safety: boolean
+  /** A new report (issue #96); only the owner gets these. */
+  reports: boolean
   /** Hour of the day (family time zone) from which reminders are sent. */
   sendHour: number
 }
 
-export const DEFAULT_SETTINGS: NotificationSettings = { enabled: true, expiry: true, dates: true, touch: true, events: true, health: true, household: true, home: true, school: true, safety: true, sendHour: 8 }
+export const DEFAULT_SETTINGS: NotificationSettings = { enabled: true, expiry: true, dates: true, touch: true, events: true, health: true, household: true, home: true, school: true, safety: true, reports: true, sendHour: 8 }
 
 export function getSettings(s: Services, userId: string): NotificationSettings {
   const row = s.db.prepare('SELECT settings FROM notification_settings WHERE user_id = ?').get(userId) as { settings: string } | undefined
@@ -69,6 +71,7 @@ export function getSettings(s: Services, userId: string): NotificationSettings {
       home: typeof raw.home === 'boolean' ? raw.home : DEFAULT_SETTINGS.home,
       school: typeof raw.school === 'boolean' ? raw.school : DEFAULT_SETTINGS.school,
       safety: typeof raw.safety === 'boolean' ? raw.safety : DEFAULT_SETTINGS.safety,
+      reports: typeof raw.reports === 'boolean' ? raw.reports : DEFAULT_SETTINGS.reports,
       sendHour: Number.isInteger(raw.sendHour) && raw.sendHour! >= 0 && raw.sendHour! <= 23 ? raw.sendHour! : DEFAULT_SETTINGS.sendHour,
     }
   } catch {
