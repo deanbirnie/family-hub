@@ -315,6 +315,25 @@ Everyone with an account in the family is told; nobody outside it.
 | The SOS key: lets a locked phone start an SOS, and nothing else | A second non-exportable keystore key per phone (ECDSA P-256), usable without a fingerprint; the server keeps its public key on the phone's record (`devices.sos_public_key`) and accepts it only, with a one-time challenge, to start an SOS. Removing the phone removes it | On the device (keystore); public key P | ✅ 10c |
 | A tap on "Open in Google Maps" | Google learns the coordinates of that one location, only when someone taps it | Google | ✅ 10a |
 
+### Reports to the owner (issue #96)
+
+Anyone with an account can report a problem or ask for a change. Only the
+person named in the server's configuration sees the reports; the other
+parent does not. What reaches GitHub is **public**, so nothing is sent until
+the owner has edited the text and confirmed it.
+
+| Data | Where | Tier | Status |
+|---|---|---|---|
+| A report: its kind, the text, the technical details, why it was closed, the draft issue | `reports.sealed`, one record per report, bound to its ID; deleted 90 days after it is sent or closed | S | 🔜 |
+| Report ID, who sent it (account ID), state, times, version, the GitHub issue's number | `reports` columns | P | 🔜 |
+| Technical details: the page and recent pages, failed requests (method, address pattern, status, error code), app errors (type and code locations), versions, browser and device, screen, language, time zone, role, whether the vault or a dialog was open | Collected in the open app's memory; stored only inside a report someone sends. IDs and query strings are removed, and an error's message is kept only if it matches a list of messages that cannot hold family data. Never page text, form contents, titles, answers from the server or anything from the vault | S (in the report) | 🔜 |
+| The text of a report not sent yet | The open app's memory, cleared on sign-out | Not stored | 🔜 |
+| Who receives reports (a username) | The server's environment | Configuration | 🔜 |
+| GitHub access token (issues of this repository only) | The server's environment, or a password file (a Docker secret); never in the database, the logs or the repository | Configuration | 🔜 |
+| The issue text the owner approved | Sent over TLS to GitHub, where anyone can read it and copies may outlive a deletion | **Public** | 🔜 |
+| "Someone sent a report. Tap to see." | To the owner's devices only | Encrypted to the device (RFC 8291) | 🔜 |
+| Report events (added, sent, closed, reopened, deleted; never the text) | `audit_log` | P | 🔜 |
+
 ### Later phases (proposed; confirm at the start of each phase)
 
 | Phase | Data | Proposed tier | Why |
