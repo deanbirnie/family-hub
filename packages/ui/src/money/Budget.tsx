@@ -29,6 +29,8 @@ import {
 import { amountText, parseRand, rand, shortDate } from './model.ts'
 import { BUILT_IN_FORMATS, findHeaderRow, guessMapping, parseCsv, readRows, ruleMatchFor, signatureOf, type ImportMapping, type SavedFormat } from './csv.ts'
 import { Actions, conflict, Labelled } from './form.tsx'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 /** Loads one month of the budget, and saves the plan. */
 function useBudget(ctx: HubContext, month: string) {
@@ -62,6 +64,7 @@ export function BudgetTab({ ctx }: { ctx: HubContext }) {
   const [move, setMove] = useState<{ to: string; amount: number } | null>(null)
   const [txn, setTxn] = useState<Txn | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
+  const [showUnused, setShowUnused] = useState<string[]>([])
   const [rulePrompt, setRulePrompt] = useState<{ match: string; categoryId: string } | null>(null)
   const addRule = useAction(async () => {
     if (!rulePrompt) return
@@ -210,9 +213,13 @@ export function BudgetTab({ ctx }: { ctx: HubContext }) {
       {GROUP_NAMES.map(([group, title]) => {
         const inGroup = cats.filter((c) => c.group === group)
         if (inGroup.length === 0) return null
+        // A category with a plan, spending or a balance always shows; the rest fold away.
+        const unused = (c: Category) => !plan.lines.some((l) => l.categoryId === c.id) && !view.spent[c.id] && !(c.sinking && view.sinking[c.id])
+        const folded = inGroup.filter(unused)
+        const all = showUnused.includes(group)
         return (
           <Card key={group} title={title} className="budget-group">
-            {inGroup.map((c) => {
+            {inGroup.filter((c) => all || !unused(c)).map((c) => {
               const p = plannedFor(plan, c.id)
               const spent = view.spent[c.id] ?? 0
               const leftHere = c.sinking ? (view.sinking[c.id] ?? 0) : p - spent
@@ -252,6 +259,11 @@ export function BudgetTab({ ctx }: { ctx: HubContext }) {
                 </div>
               )
             })}
+            {folded.length > 0 && (
+              <button className="link small" aria-expanded={all} onClick={() => setShowUnused((g) => (all ? g.filter((x) => x !== group) : [...g, group]))}>
+                {all ? 'Hide unused' : `Show ${folded.length} unused`}
+              </button>
+            )}
           </Card>
         )
       })}
@@ -501,7 +513,7 @@ function TxnDialog({ ctx, view, txn, onClose }: { ctx: HubContext; view: BudgetV
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!txn || !window.confirm('Delete this transaction?')) return
+    if (!txn || !(await confirmAction('Delete this transaction?', `“${txn.description}” no longer counts towards the month. This cannot be undone.`))) return
     await api.del(`/api/budget-transactions/${txn.id}`)
     onClose(true)
   })
@@ -910,7 +922,7 @@ function ImportDialog({ ctx, view, onClose }: { ctx: HubContext; view: BudgetVie
               <ul className="item-list small">
                 {read.rows.slice(0, 4).map((r, i) => (
                   <li key={i}>
-                    <span className="muted">{r.date}</span>
+                    <span className="muted">{dateText(r.date)}</span>
                     <div className="item-main">{r.description}</div>
                     <span className={r.amount < 0 ? '' : 'budget-in'}>{signedRand(r.amount)}</span>
                   </li>
@@ -1065,7 +1077,7 @@ export function PlannedDialog({
     onClose(true, r.item)
   })
   const remove = useAction(async () => {
-    if (!planned || !window.confirm(`Delete “${planned.name}”?`)) return
+    if (!planned || !(await confirmAction(`Delete “${planned.name}”?`, 'Months already planned keep their amounts. This cannot be undone.'))) return
     await api.del(`/api/budget/planned/${planned.id}`)
     onClose(true)
   })
@@ -1317,7 +1329,7 @@ function DebtDialog({ ctx, debt, today, onClose }: { ctx: HubContext; debt?: Deb
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!debt || !window.confirm(`Delete “${debt.name}”?`)) return
+    if (!debt || !(await confirmAction(`Delete “${debt.name}”?`, 'It no longer counts towards what you owe or the payoff plan. This cannot be undone.'))) return
     await api.del(`/api/budget/debts/${debt.id}`)
     onClose(true)
   })

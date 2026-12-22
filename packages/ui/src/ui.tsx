@@ -1,7 +1,8 @@
 /** Small building blocks the screens are made of. */
-import { AlertCircle, CheckCircle2, Info, Loader2, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { AlertCircle, CheckCircle2, Info, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from './api.ts'
+import { useOverlay } from './overlay.ts'
 
 export function Button({
   variant = 'primary',
@@ -12,7 +13,7 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; busy?: boolean; icon?: ReactNode }) {
   return (
-    <button {...rest} className={`btn btn-${variant} ${className}`} disabled={rest.disabled || busy} aria-busy={busy || undefined}>
+    <button {...rest} className={`btn btn-${variant} ${children ? '' : 'btn-icon'} ${className}`} disabled={rest.disabled || busy} aria-busy={busy || undefined}>
       {busy ? <Loader2 className="spin" size={16} aria-hidden /> : icon}
       {children && <span>{children}</span>}
     </button>
@@ -89,8 +90,10 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 /** A modal dialog on the native <dialog> element (focus trap and Escape for free). */
-export function Dialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ open, title, onClose, children, className = '' }: { open: boolean; title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useOverlay(open, onClose)
   useEffect(() => {
     const d = ref.current
     if (!d) return
@@ -98,15 +101,179 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
     if (!open && d.open) d.close()
   }, [open])
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} onCancel={onClose}>
+    <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} onClose={onClose} onCancel={onClose}>
       <header className="dialog-head">
-        <h2>{title}</h2>
+        <h2 id={id}>{title}</h2>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
           <X size={18} />
         </button>
       </header>
       {open && <div className="dialog-body">{children}</div>}
     </dialog>
+  )
+}
+
+/**
+ * The end of a form in a dialog: Save and Cancel stay in view at the bottom
+ * however long the form is; Delete sits apart, at the end of the form itself.
+ */
+export function Actions({
+  busy,
+  onCancel,
+  onDelete,
+  deleting,
+  submit = 'Save',
+  extra,
+}: {
+  busy: boolean
+  onCancel: () => void
+  onDelete?: () => void
+  deleting?: boolean
+  submit?: string
+  /** Another button beside Delete, e.g. Export. */
+  extra?: ReactNode
+}) {
+  return (
+    <>
+      {(onDelete || extra) && (
+        <div className="row dialog-more">
+          {extra}
+          {onDelete && (
+            <Button type="button" variant="danger" icon={<Trash2 size={16} aria-hidden />} busy={deleting} onClick={onDelete}>
+              Delete
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="row dialog-actions">
+        <Button type="submit" busy={busy}>
+          {submit}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </>
+  )
+}
+
+export interface MenuItem {
+  label: string
+  icon?: ReactNode
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+}
+
+/**
+ * A "⋯" button that opens a short menu. Arrow keys, Home and End move,
+ * Escape, Back or a click elsewhere closes it, and focus goes back to the button.
+ */
+export function Menu({ label, items, className = '' }: { label: string; items: (MenuItem | false | null | undefined)[]; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const shown = items.filter((i): i is MenuItem => !!i)
+  const close = (focus = true) => {
+    setOpen(false)
+    if (focus) button.current?.focus()
+  }
+  useOverlay(open, () => close())
+  const entries = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not(:disabled)') ?? [])]
+  useEffect(() => {
+    if (!open) return
+    entries()[0]?.focus()
+    // Near the bottom of the screen (behind the phone's bottom bar) it opens upwards.
+    const box = list.current?.getBoundingClientRect()
+    const limit = window.innerHeight - (window.matchMedia('(max-width: 820px)').matches ? 76 : 8)
+    if (box && list.current && box.bottom > limit && box.height < (button.current?.getBoundingClientRect().top ?? 0)) list.current.classList.add('menu-up')
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) close(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+  if (shown.length === 0) return null
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = entries()
+    const at = all.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'Escape') {
+      // Only the menu, not a dialog around it.
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+      return
+    }
+    if (e.key === 'Tab') return close(false)
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    all[to]?.focus()
+  }
+  return (
+    <div className={`menu ${className}`} ref={root}>
+      <button ref={button} type="button" className="icon-btn menu-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
+        <MoreHorizontal size={20} aria-hidden />
+      </button>
+      {open && (
+        <div ref={list} id={id} className="menu-list" role="menu" aria-label={label} onKeyDown={move}>
+          {shown.map((i) => (
+            <button
+              key={i.label}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={`menu-item ${i.danger ? 'menu-item-danger' : ''}`}
+              disabled={i.disabled}
+              onClick={() => {
+                close()
+                i.onSelect()
+              }}
+            >
+              {i.icon}
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export interface PageAction extends MenuItem {
+  variant?: 'secondary' | 'ghost'
+  /** Something is waiting here: stays in view on a phone too. */
+  waiting?: boolean
+}
+
+/** A page's header buttons: all of them on a wide screen; on a phone the main one, with the rest behind "⋯". */
+export function PageActions({ main, more }: { main?: ReactNode; more: (PageAction | false | null)[] }) {
+  const items = more.filter((i): i is PageAction => !!i)
+  return (
+    <>
+      {main}
+      {items.map((i) => (
+        <Button key={i.label} className={i.waiting ? '' : 'wide-only'} variant={i.waiting ? 'primary' : (i.variant ?? 'ghost')} icon={i.icon} disabled={i.disabled} onClick={i.onSelect}>
+          {i.label}
+        </Button>
+      ))}
+      <Menu label="More actions" className="phone-only" items={items.filter((i) => !i.waiting)} />
+    </>
+  )
+}
+
+/** A page's own section tabs (Money, School, Health): one choice, shown as chips. */
+export function Tabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
+  return (
+    <div className="row chips" role="tablist" aria-label={label}>
+      {tabs.map(([id, name]) => (
+        <button key={id} role="tab" className={`chip ${value === id ? 'chip-on' : ''}`} aria-selected={value === id} onClick={() => onChange(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
   )
 }
 

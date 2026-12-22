@@ -9,6 +9,7 @@ import type { Api } from '../api.ts'
 import { saveFromApi } from '../download.ts'
 import type { Platform } from '../platform.ts'
 import { Badge, Banner, Button, Dialog, useAction } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
 
 export interface Group {
   id: string
@@ -261,7 +262,7 @@ export function GroupsDialog({ api, groups, onChanged, onClose }: { api: Api; gr
     onChanged()
   })
   const remove = useAction(async (g: Group) => {
-    if (!window.confirm(`Delete the group “${g.name}”? The people in it stay in Contacts.`)) return
+    if (!(await confirmAction(`Delete the group “${g.name}”?`, 'The people in it stay in Contacts.'))) return
     await api.del(`/api/contacts/groups/${g.id}`)
     onChanged()
   })

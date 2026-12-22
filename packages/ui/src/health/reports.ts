@@ -7,6 +7,7 @@
 import { Report, type Column } from '../pdf/writer.ts'
 import { ENTRY_TYPES, entrySummary, FEELINGS, HOUR, parseStamp, planStatus, planSummary, temperatures } from './episodes.ts'
 import { HISTORY_TYPES, isCurrentMedicine, optionLabel, PROVIDER_ROLES, SEVERITIES, severityRank, VACCINE_STATUSES, type HealthContent, type LinkedDocument } from './model.ts'
+import { dateText } from '../format.ts'
 
 export interface ReportContact {
   id: string
@@ -40,12 +41,9 @@ const isoDay = (ms: number) => {
   const d = new Date(ms)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
-const longDate = (iso: string) => {
-  const t = parseStamp(iso)
-  return Number.isNaN(t) ? iso : new Date(t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })
-}
+const longDate = (iso: string) => dateText(iso, { month: 'long', year: 'always' })
 /** "20 Nov 14:30". */
-export const stampText = (ms: number) => (Number.isNaN(ms) ? '' : `${new Date(ms).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })} ${pad(new Date(ms).getHours())}:${pad(new Date(ms).getMinutes())}`)
+export const stampText = (ms: number) => dateText(ms, { time: true })
 
 /** "4 years 2 months", "7 months", "3 weeks". */
 export function ageText(birth: string | undefined, on: number): string {

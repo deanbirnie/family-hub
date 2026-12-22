@@ -4,6 +4,9 @@
  * page only shows them.
  */
 
+
+import { dateText } from '../format.ts'
+
 export interface Account {
   id: string
   version: number
@@ -156,14 +159,8 @@ export function howOften(b: Pick<BillFields, 'unit' | 'every'>): string {
   return b.every === 1 ? `every ${word}` : `every ${b.every} ${word}s`
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
 /** "25 Nov", or "25 Nov 2027" if not this year. */
-export function shortDate(iso: string | null | undefined, today: string): string {
-  if (!iso) return ''
-  const d = `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
-  return iso.slice(0, 4) === today.slice(0, 4) ? d : `${d} ${iso.slice(0, 4)}`
-}
+export const shortDate = (iso: string | null | undefined, today: string): string => dateText(iso, { now: today })
 
 /** Whole days from `today` to `iso`. */
 export const daysFrom = (today: string, iso: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)

@@ -12,6 +12,8 @@ import { parseRand, rand } from '../money/model.ts'
 import { navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Dialog, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 type Want = 'really' | 'would like' | 'nice to have'
 const WANTS: [Want, string][] = [
@@ -247,12 +249,12 @@ const shareUrl = (ctx: HubContext, secret: string) => {
 function ShareCard({ ctx, person, link, onMade, onChanged }: { ctx: HubContext; person: Profile; link?: Data['links'][number]; onMade: (url: string) => void; onChanged: () => void }) {
   const { api } = ctx.platform
   const make = useAction(async () => {
-    if (link && !confirm(`Make a new link for ${person.displayName}’s list? The link you shared before stops working.`)) return
+    if (link && !(await confirmAction(`Make a new link for ${person.displayName}’s list?`, 'The link you shared before stops working.', 'Make a new link', false))) return
     const r = await api.post<{ secret: string }>(`/api/wishlists/${person.id}/link`, {})
     onMade(shareUrl(ctx, r.secret))
   })
   const off = useAction(async () => {
-    if (!confirm(`Turn off the link to ${person.displayName}’s list? Anyone who has it will no longer be able to open it.`)) return
+    if (!(await confirmAction(`Turn off the link to ${person.displayName}’s list?`, 'Anyone who has it will no longer be able to open it.', 'Turn it off'))) return
     await api.del(`/api/wishlists/${person.id}/link`)
     onChanged()
   })
@@ -278,7 +280,7 @@ function ShareCard({ ctx, person, link, onMade, onChanged }: { ctx: HubContext; 
     >
       <p className="muted small">
         {link
-          ? `A link is on, made ${new Date(link.createdAt).toLocaleDateString()}. The hub keeps only a fingerprint of it, so it cannot show it again: make a new one if you need it (the old one then stops working).`
+          ? `A link is on, made ${dateText(link.createdAt)}. The hub keeps only a fingerprint of it, so it cannot show it again: make a new one if you need it (the old one then stops working).`
           : `For grandparents and friends without an account: they see what ${person.displayName} would like and mark what they are getting, with their name, which only the family sees.`}
       </p>
       {(make.error || off.error) && <Banner kind="error">{make.error || off.error}</Banner>}
@@ -388,7 +390,7 @@ function ItemDialog({ ctx, profile, item, onClose }: { ctx: HubContext; profile:
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!item || !confirm(`Remove “${item.what}” from the list?`)) return
+    if (!item || !(await confirmAction(`Delete “${item.what}”?`, 'It goes from the wishlist for everyone. This cannot be undone.'))) return
     await api.del(`/api/wishlists/items/${item.id}`)
     onClose(true)
   })

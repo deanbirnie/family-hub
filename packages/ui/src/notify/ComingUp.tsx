@@ -3,6 +3,7 @@ import { ArrowRight, CalendarClock } from 'lucide-react'
 import { navigate } from '../router.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Card, useLoad } from '../ui.tsx'
+import { dateText } from '../format.ts'
 
 export interface UpcomingItem {
   key: string
@@ -26,8 +27,6 @@ export function whenText(daysLeft: number, category: UpcomingItem['category'] = 
   return `in ${Math.round(daysLeft / 30)} months`
 }
 
-const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-
 export function ComingUpCard({ ctx }: { ctx: HubContext }) {
   const items = useLoad(() => ctx.platform.api.get<{ items: UpcomingItem[] }>('/api/reminders/upcoming'), [])
   const list = items.data?.items ?? []
@@ -40,7 +39,7 @@ export function ComingUpCard({ ctx }: { ctx: HubContext }) {
         </>
       }
       actions={
-        <button className="link" onClick={() => navigate('/settings')}>
+        <button className="link" onClick={() => navigate('/settings/notifications')}>
           Notifications <ArrowRight size={14} aria-hidden />
         </button>
       }
@@ -59,7 +58,7 @@ export function ComingUpCard({ ctx }: { ctx: HubContext }) {
                   {i.category === 'touch' ? null : i.daysLeft < 0 ? <Badge tone="warning">{i.category === 'household' || i.category === 'home' ? 'Overdue' : 'Expired'}</Badge> : i.daysLeft <= 7 ? <Badge tone="warning">Soon</Badge> : null}
                 </div>
                 <div className="muted small">
-                  {i.category === 'expiry' ? longDate(i.date) : longDate(i.date).replace(/,? \d{4}$/, '')}, {whenText(i.daysLeft, i.category)}
+                  {dateText(i.date)}, {whenText(i.daysLeft, i.category)}
                   {i.detail && ` · ${i.detail}`}
                 </div>
               </div>

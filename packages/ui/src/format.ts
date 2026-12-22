@@ -1,12 +1,69 @@
-/** Dates and other things shown to people. */
+/**
+ * Dates and other things shown to people.
+ *
+ * One style everywhere, whatever the browser's or phone's language: "22 Dec
+ * 2026" and 24-hour time. The year is left out only when it is this year.
+ * (Date pickers are the browser's own and follow its language.)
+ */
 
-export function formatDate(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const two = (n: number) => String(n).padStart(2, '0')
+
+export interface DateStyle {
+  /** 'auto' (the default) leaves out this year; 'always' for birthdays, expiry dates and records. */
+  year?: 'auto' | 'always' | 'never'
+  /** "Tue 22 Dec" or "Tuesday 22 December". */
+  weekday?: 'short' | 'long'
+  month?: 'short' | 'long'
+  /** "22 Dec 14:30", when the value has a time. */
+  time?: boolean
+  /** The day it is now, for 'auto' (tests, and the server's own "today"). */
+  now?: Date | string
 }
 
-export function formatDateTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+/** Milliseconds, a Date, "2026-12-22" or "2026-12-22T14:30" (both on the wall clock, no time zone). */
+export type DateValue = number | Date | string | null | undefined
+
+function read(value: DateValue): Date | null {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string') {
+    const d = new Date(value)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value)
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0)) : null
 }
+
+/** A date as people read it. Text that is not a date comes back as it is. */
+export function dateText(value: DateValue, { year = 'auto', weekday, month = 'short', time = false, now = new Date() }: DateStyle = {}): string {
+  const d = read(value)
+  if (!d) return typeof value === 'string' ? value : ''
+  const thisYear = typeof now === 'string' ? Number(now.slice(0, 4)) : now.getFullYear()
+  const name = MONTH_NAMES[d.getMonth()]!
+  const day = DAY_NAMES[d.getDay()]!
+  return [
+    weekday && (weekday === 'long' ? day : day.slice(0, 3)),
+    d.getDate(),
+    month === 'long' ? name : name.slice(0, 3),
+    (year === 'always' || (year === 'auto' && d.getFullYear() !== thisYear)) && d.getFullYear(),
+    time && (typeof value !== 'string' || value.length > 10) && clock(d),
+  ]
+    .filter((x) => x !== false && x !== undefined)
+    .join(' ')
+}
+
+/** "14:30". */
+export const clock = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`
+
+/** "Tue". */
+export const weekdayShort = (d: Date) => DAY_NAMES[d.getDay()]!.slice(0, 3)
+
+/** "December 2026", from any day in it. */
+export const monthText = (day: string) => `${MONTH_NAMES[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
+
+export const formatDate = (ms: number) => dateText(ms)
+export const formatDateTime = (ms: number) => dateText(ms, { time: true })
 
 export function timeAgo(ms: number, now = Date.now()): string {
   const s = Math.round((now - ms) / 1000)

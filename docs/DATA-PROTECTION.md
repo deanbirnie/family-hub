@@ -48,7 +48,7 @@ about what a **stolen database, backup or disk** reveals, and about what the
 | Key | Where it lives | Backed up to |
 |---|---|---|
 | Family key | Wrapped per parent device: Android Keystore (fingerprint or face), browser passkey (WebAuthn PRF). Shared between parents through per-parent key pairs. | The **recovery key**, shown once when the family key is created, kept in the owner's password manager. |
-| Server key | A key file outside the `/data` volume (a separate mount or a Docker secret). | The owner's password manager. Parents are reminded in the app until one confirms it is saved; **Settings → Server key** shows it after a fresh authenticator code (each showing is logged). **Never back it up alongside `/data`**, or S data in that backup is as good as plain. |
+| Server key | A key file outside the `/data` volume (a separate mount or a Docker secret). | The owner's password manager. Parents are reminded in the app until one confirms it is saved; **Settings → Security → Server key** shows it after a fresh authenticator code (each showing is logged). **Never back it up alongside `/data`**, or S data in that backup is as good as plain. |
 
 ## Register
 
@@ -294,7 +294,7 @@ login (those are never stored). Each sealed item is bound to its own ID.
 | The list of documents in the pack (names and folders) | Read from Files on the parent's device for the pack; nothing new stored | (pack) | ✅ 9b |
 | Each parent's email for warnings (a request, the second check, check-ins) | `emergency_parent_email`, sealed with the server key, bound to the parent | S | ✅ 9c |
 | "Is all well?" links in the emails to trusted parties (backstop) | `emergency_asks`: a random token per party per release, kept as a hash | H | ✅ 9c |
-| A test email from Settings → In case of emergency | Sent to the address the parent types, which is not kept; it says only that the hub can send email | Sent over TLS to the mail server | ✅ 9a |
+| A test email from In case of emergency | Sent to the address the parent types, which is not kept; it says only that the hub can send email | Sent over TLS to the mail server | ✅ 9a |
 | Emergency events (someone added, changed or removed with their role, a letter made, a test email sent or failed; never names or addresses) | `audit_log` | P | ✅ 9a |
 
 ### Safety: home safe, arrived and SOS (phase 10; built)

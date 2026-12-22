@@ -21,6 +21,7 @@ import {
   type RelationKind,
   type Remind,
 } from './dates.ts'
+import { confirmAction } from '../confirm.tsx'
 
 export interface Parent {
   id: string
@@ -249,7 +250,7 @@ export function RelativesSection({
     onChanged()
   })
   const removeMember = useAction(async (owner: Named, m: Member) => {
-    if (!window.confirm(`Remove ${m.name}? Their birthday reminders stop.`)) return
+    if (!(await confirmAction(`Remove ${m.name}?`, 'Their birthday reminders stop. This cannot be undone.', 'Remove'))) return
     await api.del(`/api/contacts/${owner.id}/members/${m.id}`)
     onChanged()
   })

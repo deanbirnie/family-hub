@@ -1,5 +1,5 @@
 /**
- * Settings → Family vault, for parents: setting the vault up (with the
+ * Settings → Security → Family vault, for parents: setting the vault up (with the
  * recovery key), opening it on this device, giving another device access,
  * and managing the passkeys and phones that can open it.
  */
@@ -27,6 +27,7 @@ import {
 } from './crypto.ts'
 import { createVaultPasskey, passkeyPrf, passkeysAvailable } from './passkey.ts'
 import { vault } from './store.ts'
+import { confirmAction } from '../confirm.tsx'
 
 interface Method {
   id: string
@@ -109,7 +110,7 @@ export function VaultCard({ ctx }: { ctx: HubContext }) {
   })
 
   const remove = useAction(async (m: Method) => {
-    if (!window.confirm(`Remove “${m.label}”? It will no longer open the family vault.`)) return
+    if (!(await confirmAction(`Remove “${m.label}”?`, 'It will no longer open the family vault.', 'Remove'))) return
     await api.del(`/api/vault/methods/${m.id}`)
     status.reload()
   })
@@ -127,7 +128,7 @@ export function VaultCard({ ctx }: { ctx: HubContext }) {
       actions={!status.data.exists ? <Badge>Not set up</Badge> : unlocked ? <Badge tone="success">Open on this device</Badge> : <Badge>Locked</Badge>}
     >
       <p className="muted">
-        Quick Info is kept in the family vault, encrypted on your devices: the server cannot read it. Only parents can open it.
+        Quick Info and Health are kept in the family vault, encrypted on your devices: the server cannot read them. Only parents can open it.
       </p>
       {notice && <Banner kind="success" onClose={() => setNotice('')}>{notice}</Banner>}
 
@@ -340,7 +341,7 @@ function PairRequest({ ctx, check, accept, onDone, onCancel }: { ctx: HubContext
   return (
     <div className="stack">
       <p>
-        On a device where the family vault is open (yours, or the other parent’s), go to <strong>Settings → Family vault → Approve a new
+        On a device where the family vault is open (yours, or the other parent’s), go to <strong>Settings → Security → Family vault → Approve a new
         device</strong> and enter this code:
       </p>
       {state ? (

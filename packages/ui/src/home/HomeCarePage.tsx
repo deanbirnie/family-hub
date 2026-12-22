@@ -15,6 +15,8 @@ import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Card, Dialog, PageHeader, Spinner, errorText, useAction } from '../ui.tsx'
 import { vault } from '../vault/store.ts'
 import { useVaultUnlocked } from '../vault/VaultCard.tsx'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 const HOUSEHOLD: DocumentFolder = { path: '/api/money/folder', name: 'Household' }
 
@@ -523,7 +525,7 @@ function JobList({ ctx, state, extras, jobs, edit, showFor = true }: { ctx: HubC
             </div>
             {j.documents.length > 0 && <Documents ctx={ctx} documents={j.documents} />}
           </div>
-          <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the job ${j.what} on ${j.date}`} onClick={() => edit({ what: 'job', job: j })} />
+          <Button variant="ghost" icon={<Pencil size={16} aria-hidden />} aria-label={`Edit the job ${j.what} on ${dateText(j.date)}`} onClick={() => edit({ what: 'job', job: j })} />
         </li>
       ))}
     </ul>
@@ -614,9 +616,9 @@ async function saveCare(ctx: HubContext, kind: 'vehicles' | 'items' | 'tasks' | 
   else await api.post(`/api/home-care/${kind}`, { item })
 }
 
-function useRemove(ctx: HubContext, kind: string, existing: { id: string } | undefined, confirm: string, onClose: (c?: boolean) => void) {
+function useRemove(ctx: HubContext, kind: string, existing: { id: string } | undefined, [title, text]: [string, string], onClose: (c?: boolean) => void) {
   return useAction(async () => {
-    if (!existing || !window.confirm(confirm)) return
+    if (!existing || !(await confirmAction(title, text))) return
     await ctx.platform.api.del(`/api/home-care/${kind}/${existing.id}`)
     onClose(true)
   })
@@ -647,7 +649,7 @@ function VehicleDialog({ ctx, state, extras, vehicle, onClose }: { ctx: HubConte
     )
     onClose(true)
   })
-  const remove = useRemove(ctx, 'vehicles', vehicle, `Delete ${vehicle?.label}? Its jobs stay in the history.`, onClose)
+  const remove = useRemove(ctx, 'vehicles', vehicle, [`Delete ${vehicle?.label}?`, 'Its jobs stay in the history.'], onClose)
   const linked = state.vehicles.filter((v) => v.id !== vehicle?.id).map((v) => v.quickInfoId)
   return (
     <Dialog open title={vehicle ? `Edit ${vehicle.label}` : 'Add a vehicle'} onClose={() => onClose()}>
@@ -754,7 +756,7 @@ function ThingDialog({ ctx, thing, onClose }: { ctx: HubContext; thing?: Thing; 
     await saveCare(ctx, 'items', { ...f, boughtOn: f.boughtOn || null, warrantyEnd: f.warrantyEnd || null, price: cents, documents }, thing)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'items', thing, `Delete ${thing?.name}? Its documents stay in the Household folder, and its jobs in the history.`, onClose)
+  const remove = useRemove(ctx, 'items', thing, [`Delete ${thing?.name}?`, 'Its documents stay in the Household folder, and its jobs in the history.'], onClose)
   return (
     <Dialog open title={thing ? `Edit ${thing.name}` : 'Add something with a warranty'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -818,7 +820,7 @@ function TaskDialog({ ctx, state, extras, task, preset, onClose }: { ctx: HubCon
     await saveCare(ctx, 'tasks', { ...f, everyMonths: Number(f.everyMonths), lastDone: f.lastDone || null, forId: f.forId || null, contactId: f.contactId || null }, task)
     onClose(true)
   })
-  const remove = useRemove(ctx, 'tasks', task, `Delete ${task?.name}? Jobs already logged stay in the history.`, onClose)
+  const remove = useRemove(ctx, 'tasks', task, [`Delete ${task?.name}?`, 'Its reminders stop. Jobs already logged stay in the history.'], onClose)
   return (
     <Dialog open title={task ? `Edit ${task.name}` : 'Add maintenance'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>
@@ -898,7 +900,7 @@ function JobDialog({ ctx, state, extras, job, preset, onClose }: { ctx: HubConte
     )
     onClose(true)
   })
-  const remove = useRemove(ctx, 'jobs', job, 'Delete this job from the history?', onClose)
+  const remove = useRemove(ctx, 'jobs', job, ['Delete this job from the history?', 'This cannot be undone.'], onClose)
   return (
     <Dialog open title={job ? 'Edit the job' : 'Log a job'} onClose={() => onClose()}>
       <form className="stack" onSubmit={(e) => (e.preventDefault(), void save.run())}>

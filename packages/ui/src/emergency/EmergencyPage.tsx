@@ -18,6 +18,8 @@ import { INSTRUCTION_SECTIONS, openSecret, sealSecret, type Instructions } from 
 import { refreshPack } from './refresh.ts'
 import { useVaultUnlocked, VaultCard } from '../vault/VaultCard.tsx'
 import { vault } from '../vault/store.ts'
+import { confirmAction } from '../confirm.tsx'
+import { dateText } from '../format.ts'
 
 const PdfPreview = lazy(() => import('../pages/DocumentPreview.tsx').then((m) => ({ default: m.PdfPreview })))
 
@@ -71,7 +73,8 @@ interface Release {
 }
 
 const ROLE: Record<Party['role'], string> = { guardian: 'Guardian', inform: 'To inform' }
-const longDate = (d: Date) => d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })
+/** For the letter, which is printed and kept. */
+const longDate = (d: Date) => dateText(d, { month: 'long', year: 'always' })
 
 /** Where request links point: this site in a browser, the server the app talks to on Android. */
 const requestLink = (ctx: HubContext, secret: string) => {
@@ -121,13 +124,23 @@ function Emergency({ ctx }: { ctx: HubContext }) {
         title="In case of emergency"
         subtitle="If something happens to both of you, what the people taking over the children need is sent to them as a locked PDF by email, because the hub may not be kept running."
         actions={
-          <Button variant="ghost" onClick={() => navigate('/settings')}>
+          <Button variant="ghost" onClick={() => navigate('/settings/family')}>
             Settings
           </Button>
         }
       />
 
       {data.release && <ReleaseCard ctx={ctx} release={data.release} settings={data.settings} onChanged={() => void load()} />}
+      <details className="card fold">
+        <summary>
+          <ShieldAlert size={18} aria-hidden /> How it works
+        </summary>
+        <ul className="small">
+          <li>Each trusted party gets a printed letter now, with a link to use if something has happened (and, for guardians, the password of the pack). The password is chosen here, kept in your password manager, and stored only encrypted with the family key: the server cannot read it.</li>
+          <li>The pack (your instructions and what the hub knows) is made on a parent’s device whenever the vault is open, and locked there with that password. The server keeps only the locked file and cannot open it.</li>
+          <li>When someone uses their link, you are both told and can cancel; only after a waiting period and a second check is the pack sent. If neither of you uses the hub for a long time, it checks in with you first, then asks your trusted parties. The times are yours to choose (below).</li>
+        </ul>
+      </details>
       <MailCard ctx={ctx} mail={data.mail} />
       <PackCard ctx={ctx} data={data} onChanged={() => void load()} />
 
@@ -159,7 +172,7 @@ function Emergency({ ctx }: { ctx: HubContext }) {
                 <div className="muted small">
                   {[p.email, p.phone].filter(Boolean).join(' · ')}
                   {' · '}
-                  {p.letterAt ? `letter made ${longDate(new Date(p.letterAt))}` : 'no letter yet'}
+                  {p.letterAt ? `letter made ${dateText(p.letterAt)}` : 'no letter yet'}
                 </div>
               </div>
               <Button variant="ghost" icon={<Printer size={16} aria-hidden />} onClick={() => setLetter(p)}>
@@ -173,20 +186,6 @@ function Emergency({ ctx }: { ctx: HubContext }) {
 
       <InstructionsCard ctx={ctx} data={data} onChanged={() => void load()} />
       <ReleaseSettingsCard ctx={ctx} data={data} onChanged={() => void load()} />
-
-      <Card
-        title={
-          <>
-            <ShieldAlert size={18} aria-hidden /> How it works
-          </>
-        }
-      >
-        <ul className="small">
-          <li>Each trusted party gets a printed letter now, with a link to use if something has happened (and, for guardians, the password of the pack). The password is chosen here, kept in your password manager, and stored only encrypted with the family key: the server cannot read it.</li>
-          <li>The pack (your instructions and what the hub knows) is made on a parent’s device whenever the vault is open, and locked there with that password. The server keeps only the locked file and cannot open it.</li>
-          <li>When someone uses their link, you are both told and can cancel; only after a waiting period and a second check is the pack sent. If neither of you uses the hub for a long time, it checks in with you first, then asks your trusted parties. The times are yours to choose (below).</li>
-        </ul>
-      </Card>
 
       {editing && <PartyDialog ctx={ctx} party={editing.party} onClose={(c) => (setEditing(null), c && void load())} />}
       {letter && <LetterDialog ctx={ctx} family={data.family} party={letter} password={data.password} onClose={(c) => (setLetter(null), c && void load())} />}
@@ -222,7 +221,7 @@ function PackCard({ ctx, data, onChanged }: { ctx: HubContext; data: Data; onCha
           <Package size={18} aria-hidden /> The pack
         </>
       }
-      actions={data.pack ? <Badge tone="success">Made {longDate(new Date(data.pack.madeAt))}</Badge> : <Badge tone="warning">Not made yet</Badge>}
+      actions={data.pack ? <Badge tone="success">Made {dateText(data.pack.madeAt)}</Badge> : <Badge tone="warning">Not made yet</Badge>}
     >
       <p className="muted small">
         Your instructions and what the hub knows (each of you and the children, health, ID numbers, medical aid, school, the household, money, important contacts, and the list of documents), as a PDF locked with the pack’s password. It is remade on a parent’s device whenever the vault is open (at
@@ -230,9 +229,9 @@ function PackCard({ ctx, data, onChanged }: { ctx: HubContext; data: Data; onCha
       </p>
       {data.pack && (
         <p className="small">
-          Last made {new Date(data.pack.madeAt).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}
+          Last made {dateText(data.pack.madeAt, { time: true })}
           {data.pack.madeBy && ` by ${data.pack.madeBy}`} · {kb(data.pack.size)}
-          {data.pack.downloadedAt && ` · last downloaded ${longDate(new Date(data.pack.downloadedAt))}`}
+          {data.pack.downloadedAt && ` · last downloaded ${dateText(data.pack.downloadedAt)}`}
         </p>
       )}
       {!unlocked ? (
@@ -361,7 +360,7 @@ function InstructionsCard({ ctx, data, onChanged }: { ctx: HubContext; data: Dat
     >
       <p className="muted small">
         <Lock size={12} aria-hidden /> What the people taking over need to know from you, in your words. End-to-end encrypted: only the two of you (and the pack) can read it.
-        {data.instructions && ` Last changed ${longDate(new Date(data.instructions.updatedAt))}.`}
+        {data.instructions && ` Last changed ${dateText(data.instructions.updatedAt)}.`}
       </p>
       {!unlocked && <p className="small">Open the family vault (above) to read or write them.</p>}
       {editing && (
@@ -380,7 +379,7 @@ function InstructionsCard({ ctx, data, onChanged }: { ctx: HubContext; data: Dat
   )
 }
 
-const at = (ms: number | null) => (ms ? new Date(ms).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const at = (ms: number | null) => dateText(ms, { weekday: 'short', time: true })
 
 /** A release under way (or one that just ended): what happened, what comes next, and "all is well". */
 function ReleaseCard({ ctx, release: r, settings, onChanged }: { ctx: HubContext; release: Release; settings: Settings; onChanged: () => void }) {
@@ -544,7 +543,7 @@ function PartyDialog({ ctx, party, onClose }: { ctx: HubContext; party?: Party; 
     onClose(true)
   })
   const remove = useAction(async () => {
-    if (!party || !window.confirm(`Remove ${party.name}? The link in their letter stops working.`)) return
+    if (!party || !(await confirmAction(`Remove ${party.name}?`, 'The link in their letter stops working.', 'Remove'))) return
     await api.del(`/api/emergency/parties/${party.id}`)
     onClose(true)
   })
@@ -599,7 +598,7 @@ function LetterDialog({ ctx, family, party, password: stored, onClose }: { ctx: 
       if (!stored) throw new Error('Choose the pack’s password first (The pack, above).')
       password = await openSecret<string>(key, 'password', stored.ciphertext)
     }
-    if (party.letterAt && !window.confirm(`The link in ${party.name}’s earlier letter stops working. Make a new letter?`)) return
+    if (party.letterAt && !(await confirmAction(`Make a new letter for ${party.name}?`, 'The link in their earlier letter stops working.', 'Make a new letter', false))) return
     const r = await ctx.platform.api.post<{ secret: string }>(`/api/emergency/parties/${party.id}/letter`, {})
     setBytes(
       makeLetter({

@@ -1,5 +1,7 @@
 /** Important dates and relationships in Contacts (phase 3): labels, formatting and "how long until". */
 
+import { dateText } from '../format.ts'
+
 export type DateKind = 'birthday' | 'anniversary' | 'memorial' | 'other'
 export type Remind = 'off' | 'day' | 'week' | 'month'
 
@@ -68,11 +70,11 @@ export const splitDate = (date: string) => {
 export const joinDate = (year: string, month: number, day: number) =>
   `${/^\d{4}$/.test(year) ? year : '--'}${/^\d{4}$/.test(year) ? '-' : ''}${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
-/** "27 November 1946" or "24 June". */
+/** "27 Nov 1946" (the year always, when it is known) or "24 Jun". */
 export function formatImportantDate(date: string): string {
   const { year, month, day } = splitDate(date)
   if (!month) return date
-  return `${day} ${MONTHS[month - 1]}${year ? ` ${year}` : ''}`
+  return dateText(`${year || '2000'}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, { year: year ? 'always' : 'never' })
 }
 
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0

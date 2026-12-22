@@ -17,6 +17,7 @@ import {
   AuthLayout,
   Banner,
   Button,
+  dateText,
   EmergencyCardView,
   EnrollScreen,
   errorText,
@@ -31,6 +32,8 @@ import {
   type EmergencyCard,
   type Platform,
   type SessionInfo,
+  currentPath,
+  goBack,
   vault,
 } from '@family-hub/ui'
 import { Fingerprint, HeartPulse, Server } from 'lucide-react'
@@ -127,6 +130,26 @@ export function MobileGate({ version }: { version: string }) {
     })
     return () => void handle.then((h) => h.remove())
   }, [lock, updates])
+
+  // Android's Back button: close what is open on top, then back a page, and on Home the app
+  // goes to the background (it stays signed in only as long as LOCK_AFTER_MS allows). An SOS
+  // stays on screen, and outside the app itself there is no page to go back to.
+  const inApp = state.kind === 'app'
+  useEffect(() => {
+    const leave = () => void CapApp.minimizeApp().catch(() => undefined)
+    const pressed = (canGoBack: boolean) => {
+      if (sosOn) return
+      goBack({ path: inApp ? currentPath() : '/', canGoBack, back: () => window.history.back(), home: () => navigate('/', true), leave })
+    }
+    const handle = CapApp.addListener('backButton', ({ canGoBack }) => pressed(canGoBack))
+    // The browser test has no Back button of Android's: it sends this event instead.
+    const fake = () => pressed(window.history.length > 1)
+    if (__FAKE_DEVICE__) window.addEventListener('test:back', fake)
+    return () => {
+      void handle.then((h) => h.remove())
+      if (__FAKE_DEVICE__) window.removeEventListener('test:back', fake)
+    }
+  }, [inApp, sosOn])
 
   useEffect(() => {
     api.onSignedOut = () => lock('You were signed out. Unlock again.')
@@ -434,7 +457,7 @@ function EmergencyCardButton() {
       <Button variant="secondary" icon={<HeartPulse size={18} aria-hidden />} busy={open.busy} onClick={() => void open.run()}>
         Emergency card
       </Button>
-      <p className="muted small">Works without a signal. Updated {new Date(updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.</p>
+      <p className="muted small">Works without a signal. Updated {dateText(updatedAt)}.</p>
       {open.error && <Banner kind="error">{open.error}</Banner>}
     </div>
   )

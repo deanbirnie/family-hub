@@ -3,12 +3,13 @@
  * ignore events from subscriptions and imports), subscriptions by link, a
  * one-off .ics import, and South African public holidays on or off.
  */
-import { Check, FileUp, Home, Inbox, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, FileUp, Home, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { timeAgo } from '../format.ts'
 import type { HubContext } from '../Shell.tsx'
 import { Badge, Banner, Button, Dialog, Field, Spinner, useAction, useLoad } from '../ui.tsx'
 import { colourOf, dayOf, FAMILY, formatDay, whenText, type Person } from './model.ts'
+import { choose } from '../confirm.tsx'
 
 export interface InboxItem {
   id: string
@@ -92,7 +93,7 @@ export function InboxDialog({ ctx, people, onClose }: { ctx: HubContext; people:
                   <strong>{i.event.title}</strong> <Badge tone={STATUS[i.status].tone}>{STATUS[i.status].label}</Badge>
                 </div>
                 <div className="muted small">
-                  {formatDay(dayOf(i.event.start), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, {whenText(i.event)}
+                  {formatDay(dayOf(i.event.start), { weekday: 'short' })}, {whenText(i.event)}
                   {i.event.location && ` · ${i.event.location}`} · from {i.source}
                 </div>
                 {i.status === 'changed' && <div className="small">Accepting updates the event here; ignoring keeps yours as it is.</div>}
@@ -152,9 +153,16 @@ export function OutsideDialog({ ctx, people, onClose }: { ctx: HubContext; peopl
     subs.reload()
   })
   const remove = useAction(async (s: Sub) => {
-    if (!window.confirm(`Stop following “${s.name}”?`)) return
-    const events = window.confirm(`Also remove the events accepted from “${s.name}”? (Cancel keeps them.)`)
-    await api.del(`/api/calendar/subscriptions/${s.id}${events ? '?removeEvents=1' : ''}`)
+    const what = await choose({
+      title: `Stop following “${s.name}”?`,
+      text: 'No new events come from it. The events you already accepted can stay on the calendar, or go too.',
+      choices: [
+        { id: 'keep', label: 'Stop, keep its events' },
+        { id: 'remove', label: 'Stop, remove its events', danger: true },
+      ],
+    })
+    if (!what) return
+    await api.del(`/api/calendar/subscriptions/${s.id}${what === 'remove' ? '?removeEvents=1' : ''}`)
     setChanged(true)
     subs.reload()
   })
@@ -266,10 +274,3 @@ export function OutsideDialog({ ctx, people, onClose }: { ctx: HubContext; peopl
 }
 
 /** The inbox button, with how many are waiting (parents only). */
-export function InboxButton({ count, onClick }: { count: number; onClick: () => void }) {
-  return (
-    <Button variant={count ? 'primary' : 'ghost'} icon={<Inbox size={16} aria-hidden />} onClick={onClick}>
-      Inbox{count ? ` (${count})` : ''}
-    </Button>
-  )
-}

@@ -4,12 +4,12 @@
  * Everyone in the family sees, adds and edits every event. Events go out to
  * other calendar apps only as .ics files.
  */
-import { Bell, Cake, CalendarDays, Flag, Globe, CalendarPlus, ChevronLeft, ChevronRight, Download, FileText, Home, MapPin, Palette, Pencil, Plus, Repeat as RepeatIcon, Trash2, User } from 'lucide-react'
+import { Bell, Cake, CalendarDays, Flag, Globe, CalendarPlus, ChevronLeft, ChevronRight, Download, FileText, Home, Inbox, MapPin, Palette, Pencil, Plus, Repeat as RepeatIcon, Trash2, User } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../api.ts'
 import { saveFromApi } from '../download.ts'
 import type { HubContext } from '../Shell.tsx'
-import { Banner, Button, Card, Dialog, Field, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
+import { Actions, Banner, Button, Card, Dialog, Field, PageActions, PageHeader, Spinner, useAction, useLoad } from '../ui.tsx'
 import {
   addDays,
   ALL_DAY_REMINDERS,
@@ -40,9 +40,15 @@ import {
   type ViewOf,
   type Weekday,
 } from './model.ts'
-import { InboxButton, InboxDialog, OutsideDialog } from './Outside.tsx'
+import { InboxDialog, OutsideDialog } from './Outside.tsx'
+import { confirmAction } from '../confirm.tsx'
+import { weekdayShort } from '../format.ts'
 
 type Layout = 'month' | 'week' | 'agenda'
+
+/** The agenda shows two weeks at a time, up to this many days from its start. */
+const AGENDA_STEP = 14
+const AGENDA_MAX = 56
 
 const narrow = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 700px)').matches
 
@@ -71,7 +77,7 @@ function stripe(people: Person[], tags: string[]) {
 
 function EventPill({ o, people, onOpen }: { o: Occurrence; people: Person[]; onOpen: (o: Occurrence) => void }) {
   return (
-    <button className="event-pill" style={{ ['--stripe' as string]: stripe(people, o.tags) }} onClick={() => onOpen(o)} title={`${o.title} · ${whenText(o)}`}>
+    <button className="event-pill wide-only" style={{ ['--stripe' as string]: stripe(people, o.tags) }} onClick={() => onOpen(o)} title={`${o.title} · ${whenText(o)}`}>
       {o.readOnly && (o.kind === 'holiday' ? <Flag size={12} aria-hidden /> : <Cake size={12} aria-hidden />)}
       {!o.allDay && <span className="event-time">{timeOf(o.start)}</span>}
       <span className="event-title">{o.title}</span>
@@ -90,12 +96,15 @@ export function CalendarPage({ ctx }: { ctx: HubContext }) {
   const [exporting, setExporting] = useState(false)
   const [colours, setColours] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [agendaDays, setAgendaDays] = useState(AGENDA_STEP)
+  useEffect(() => setAgendaDays(AGENDA_STEP), [anchor, layout])
   const [inboxOpen, setInboxOpen] = useState(false)
   const [outside, setOutside] = useState(false)
   const inboxCount = useLoad(
     () => (ctx.user.role === 'admin' ? api.get<{ items: unknown[] }>('/api/calendar/inbox') : Promise.resolve({ items: [] })),
     [api, ctx.user.role],
   )
+  const inboxWaiting = inboxCount.data?.items.length ?? 0
 
   const range = useMemo(() => {
     if (layout === 'month') {
@@ -103,7 +112,7 @@ export function CalendarPage({ ctx }: { ctx: HubContext }) {
       return { from: first, to: addDays(first, 41) }
     }
     if (layout === 'week') return { from: startOfWeek(anchor), to: addDays(startOfWeek(anchor), 6) }
-    return { from: anchor, to: addDays(anchor, 59) }
+    return { from: anchor, to: addDays(anchor, AGENDA_MAX - 1) }
   }, [layout, anchor])
   const events = useLoad(() => api.get<{ events: Occurrence[] }>(`/api/calendar/events?from=${range.from}&to=${range.to}`), [api, range.from, range.to])
 
@@ -112,8 +121,10 @@ export function CalendarPage({ ctx }: { ctx: HubContext }) {
   const shown = (events.data?.events ?? []).filter((o) => shows(view, me, o))
   const onDay = (day: string) => shown.filter((o) => isOn(o, day)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start))
 
-  const move = (dir: -1 | 1) => setAnchor(layout === 'month' ? addMonths(anchor, dir) : layout === 'week' ? addDays(anchor, 7 * dir) : addDays(anchor, 60 * dir))
-  const title = layout === 'month' ? formatMonth(anchor) : layout === 'week' ? `Week of ${formatDay(range.from, { day: 'numeric', month: 'long' })}` : `From ${formatDay(anchor, { day: 'numeric', month: 'long' })}`
+  const agenda = Array.from({ length: agendaDays }, (_, i) => addDays(range.from, i)).filter((day) => onDay(day).length > 0)
+
+  const move = (dir: -1 | 1) => setAnchor(layout === 'month' ? addMonths(anchor, dir) : layout === 'week' ? addDays(anchor, 7 * dir) : addDays(anchor, AGENDA_STEP * dir))
+  const title = layout === 'month' ? formatMonth(anchor) : layout === 'week' ? `Week of ${formatDay(range.from, { month: 'long' })}` : `From ${formatDay(anchor, { month: 'long' })}`
   const reload = () => events.reload()
 
   return (
@@ -122,25 +133,19 @@ export function CalendarPage({ ctx }: { ctx: HubContext }) {
         title="Calendar"
         subtitle="The family’s plans, tagged by person. Everyone sees, adds and edits."
         actions={
-          <div className="row">
-            <Button icon={<Plus size={16} aria-hidden />} onClick={() => setEditing({ occurrence: null, day: selected ?? today() })}>
-              New event
-            </Button>
-            <Button variant="secondary" icon={<Download size={16} aria-hidden />} onClick={() => setExporting(true)}>
-              Send out
-            </Button>
-            {ctx.user.role === 'admin' && <InboxButton count={inboxCount.data?.items.length ?? 0} onClick={() => setInboxOpen(true)} />}
-            {ctx.user.role === 'admin' && (
-              <Button variant="ghost" icon={<Globe size={16} aria-hidden />} onClick={() => setOutside(true)}>
-                Outside calendars
+          <PageActions
+            main={
+              <Button icon={<Plus size={16} aria-hidden />} onClick={() => setEditing({ occurrence: null, day: selected ?? today() })}>
+                New event
               </Button>
-            )}
-            {ctx.user.role === 'admin' && (
-              <Button variant="ghost" icon={<Palette size={16} aria-hidden />} onClick={() => setColours(true)}>
-                Colours
-              </Button>
-            )}
-          </div>
+            }
+            more={[
+              { label: 'Send out', icon: <Download size={16} aria-hidden />, variant: 'secondary', onSelect: () => setExporting(true) },
+              ctx.user.role === 'admin' && { label: inboxWaiting ? `Inbox (${inboxWaiting})` : 'Inbox', icon: <Inbox size={16} aria-hidden />, waiting: inboxWaiting > 0, onSelect: () => setInboxOpen(true) },
+              ctx.user.role === 'admin' && { label: 'Outside calendars', icon: <Globe size={16} aria-hidden />, onSelect: () => setOutside(true) },
+              ctx.user.role === 'admin' && { label: 'Colours', icon: <Palette size={16} aria-hidden />, onSelect: () => setColours(true) },
+            ]}
+          />
         }
       />
       {people.data && (
@@ -209,12 +214,22 @@ export function CalendarPage({ ctx }: { ctx: HubContext }) {
         )}
         {events.data && people.data && layout === 'agenda' && (
           <div className="cal-agenda">
-            {Array.from({ length: 60 }, (_, i) => addDays(range.from, i))
-              .filter((day) => onDay(day).length > 0)
-              .map((day) => (
-                <DayList key={day} day={day} items={onDay(day)} people={list} onOpen={setViewing} />
-              ))}
-            {shown.length === 0 && <p className="muted">Nothing in the next 60 days{view.kind === 'everyone' ? '' : ' in this view'}.</p>}
+            {agenda.map((day) => (
+              <DayList key={day} day={day} items={onDay(day)} people={list} onOpen={setViewing} />
+            ))}
+            {agenda.length === 0 && (
+              <p className="muted">
+                Nothing in the next {agendaDays / 7} weeks{view.kind === 'everyone' ? '' : ' in this view'}.
+              </p>
+            )}
+            <div className="row cal-more">
+              <span className="muted small">Up to {formatDay(addDays(range.from, agendaDays - 1), { weekday: 'short' })}.</span>
+              {agendaDays < AGENDA_MAX && (
+                <Button variant="ghost" onClick={() => setAgendaDays((n) => n + AGENDA_STEP)}>
+                  Show two more weeks
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </Card>
@@ -313,11 +328,20 @@ function MonthGrid({
             <button className="cal-day-num" onClick={() => onSelect(day)} aria-label={`${formatDay(day)}${items.length ? `, ${items.length} events` : ''}`}>
               {Number(day.slice(8))}
             </button>
+            {/* A phone has no room for titles: colours here, and the tapped day's events below. */}
+            {items.length > 0 && (
+              <span className="cal-marks phone-only" aria-hidden>
+                {items.slice(0, 4).map((o) => (
+                  <span key={`${o.eventId}-${o.day}`} className="cal-mark" style={{ ['--stripe' as string]: stripe(people, o.tags) }} />
+                ))}
+                {items.length > 4 && '+'}
+              </span>
+            )}
             {items.slice(0, 3).map((o) => (
               <EventPill key={`${o.eventId}-${o.day}`} o={o} people={people} onOpen={onOpen} />
             ))}
             {items.length > 3 && (
-              <button className="link small" onClick={() => onSelect(day)}>
+              <button className="link small wide-only" onClick={() => onSelect(day)}>
                 +{items.length - 3} more
               </button>
             )}
@@ -332,7 +356,7 @@ function DayList({ day, items, people, onOpen, onAdd, compact }: { day: string; 
   return (
     <section className={`cal-daylist ${day === today() ? 'cal-daylist-today' : ''}`} aria-label={formatDay(day)}>
       <div className="row cal-daylist-head">
-        <strong>{formatDay(day, compact ? { weekday: 'short', day: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' })}</strong>
+        <strong>{compact ? `${weekdayShort(new Date(`${day}T12:00`))} ${Number(day.slice(8))}` : formatDay(day)}</strong>
         {onAdd && <Button variant="ghost" icon={<Plus size={16} aria-hidden />} aria-label={`New event on ${formatDay(day)}`} onClick={onAdd} />}
       </div>
       {items.length === 0 && <p className="muted small">Nothing planned.</p>}
@@ -395,7 +419,7 @@ function EventView({ ctx, o, people, onClose, onEdit, onChanged }: { ctx: HubCon
     [o.contactId],
   )
   const remove = useAction(async (scope: Scope) => {
-    if (scope === 'all' && !o.repeat && !window.confirm(`Delete “${o.title}”?`)) return
+    if (scope === 'all' && !o.repeat && !(await confirmAction(`Delete “${o.title}”?`, 'It goes from everyone’s calendar. This cannot be undone.'))) return
     await api.del(`/api/calendar/events/${o.eventId}?scope=${scope}&day=${o.day}`)
     onChanged()
   })
@@ -809,14 +833,7 @@ function EventEditor({ ctx, people, me, occurrence, day, onClose }: { ctx: HubCo
         )}
         {save.error && <Banner kind="error">{save.error}</Banner>}
         {!choosing && (
-          <div className="row">
-            <Button type="submit" busy={save.busy}>
-              Save
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => onClose(false)}>
-              Cancel
-            </Button>
-          </div>
+          <Actions busy={save.busy} onCancel={() => onClose(false)} />
         )}
       </form>
     </Dialog>
